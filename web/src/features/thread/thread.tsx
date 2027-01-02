@@ -199,7 +199,8 @@ function ThreadContent({ threadId }: { threadId: string }) {
   };
   return (
     // The view takes the page's right padding but for one pixel, so the scroll bar runs along the edge.
-    <div {...(fullArtifact ? {} : swipe)} className={`relative flex max-sm:-mx-2 max-lg:overflow-x-clip h-[calc(100dvh_-_var(--page-chrome)_-_var(--tabbar))] min-h-0 ${fullArtifact ? "sm:full-section" : "sm:-mr-[15px]"}`}>
+    // Its column already reaches the left edge, so the full screen takes nothing more there.
+    <div {...(fullArtifact ? {} : swipe)} className={`relative flex max-sm:-mx-2 max-lg:overflow-x-clip h-[calc(100dvh_-_var(--page-chrome)_-_var(--tabbar))] min-h-0 ${fullArtifact ? "sm:full-section sm:!ml-0" : "sm:-mr-[15px]"}`}>
       {/* The panel toggle is pinned to the page corner, so opening the panel never moves it. */}
       {!fullArtifact && <div className={`absolute right-2 -top-1 z-30 sm:-top-2 ${panel.open || swipeProgress !== null ? "max-sm:z-[45]" : ""} ${hasWindowClose ? "sm:right-[4.4375rem]" : "sm:right-[0.6875rem]"}`}><SidePanelToggle panel={panel} /></div>}
       {/* Only the chat rises with the phone keyboard; the side panel next to it stays whole (native-keyboard.ts). */}
