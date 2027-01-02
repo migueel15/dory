@@ -347,7 +347,7 @@ export function ThreadList({ drawer, folded = false, onFold, brand, top, nav, bo
           className={`contrast-aaa border-t border-slate-200 dark:border-border ${width} ${folded ? "invisible h-0 overflow-hidden opacity-0" : "transition-opacity duration-200 motion-reduce:transition-none"}`}>
         {/* One box for all that goes before the threads, so the virtual list notices when its height changes. */}
         <div>
-        <div className="flex items-center gap-0.5 py-1.5 pl-4 pr-2">
+        <div className="flex items-center gap-0.5 py-1.5 pl-5.5 pr-3.5">
           <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">Hilos</h2>
           <button type="button" onClick={named.newGroup} title="Nuevo grupo" aria-label="Nuevo grupo" className={iconButton}><Icon icon={ListPlus} className="size-4" /></button>
           <button type="button" onClick={() => setAddingProject(true)} title="Nuevo proyecto" aria-label="Nuevo proyecto" className={iconButton}><Icon icon={FolderSimplePlus} className="size-4" /></button>
@@ -356,7 +356,7 @@ export function ThreadList({ drawer, folded = false, onFold, brand, top, nav, bo
         <ErrorText error={named.error} />
         <KeptWorktrees />
         </div>
-        <div className="p-1">
+        <div className="px-2.5 py-1">
           <ErrorText error={threads.error} />
           {threads.isPending && !threads.data && <p role="status" className="p-3 text-sm text-slate-500 dark:text-muted">Cargando hilos…</p>}
           <GroupMenu.Provider value={named.menu}>
