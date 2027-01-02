@@ -861,7 +861,9 @@ body { @apply bg-slate-50 text-slate-900 dark:bg-canvas dark:text-text; }
 .thread-group-rows > [data-current-row] > .group-member {
   isolation: isolate;
 }
+.captain-stack::before,
 .thread-group-rows > [data-current-row] > .group-member::before,
+.captain-stack::after,
 .thread-group-rows > [data-current-row] > .group-member::after {
   content: "";
   position: absolute;
@@ -872,20 +874,24 @@ body { @apply bg-slate-50 text-slate-900 dark:bg-canvas dark:text-text; }
   transform: translateY(0) scaleX(1);
   transform-origin: bottom center;
 }
+.captain-stack::before,
 .thread-group-rows > [data-current-row] > .group-member::before {
   z-index: -1;
   background: var(--color-slate-100);
   border: 1px solid var(--color-slate-300);
 }
+.captain-stack::after,
 .thread-group-rows > [data-current-row] > .group-member::after {
   z-index: -2;
   background: var(--color-slate-200);
   border: 1px solid var(--color-slate-300);
 }
+.dark .captain-stack::before,
 .dark .thread-group-rows > [data-current-row] > .group-member::before {
   background: var(--color-raised);
   border-color: var(--color-border-strong);
 }
+.dark .captain-stack::after,
 .dark .thread-group-rows > [data-current-row] > .group-member::after {
   background: var(--color-surface);
   border-color: var(--color-hover);
@@ -897,16 +903,32 @@ details[data-stack] > .thread-group-rows > [data-current-row] > .group-member > 
 .dark details[data-stack] > .thread-group-rows > [data-current-row] > .group-member > [data-thread-card] {
   box-shadow: 0 2px 6px color-mix(in srgb, var(--color-black) 50%, transparent);
 }
+/* The front card of a captain is opaque, so its layers only show underneath. */
+.captain-stack {
+  position: relative;
+  isolation: isolate;
+}
+.captain-stack > [data-thread-card] {
+  border-radius: 0.5rem;
+  background: var(--color-white);
+  box-shadow: 0 0 0 1px var(--color-slate-300), 0 2px 5px color-mix(in srgb, var(--color-slate-900) 10%, transparent);
+}
+.dark .captain-stack > [data-thread-card] {
+  background: var(--color-surface);
+  box-shadow: 0 0 0 1px var(--color-border-strong), 0 2px 6px color-mix(in srgb, var(--color-black) 50%, transparent);
+}
 details[data-stack="1"] > .thread-group-rows > [data-current-row] {
   padding-bottom: 7px;
 }
 details[data-stack="2"] > .thread-group-rows > [data-current-row] {
   padding-bottom: 12px;
 }
+.captain-stack::before,
 details[data-stack] > .thread-group-rows > [data-current-row] > .group-member::before {
   opacity: 1;
   transform: translateY(5px) scaleX(0.95);
 }
+.captain-stack::after,
 details[data-stack="2"] > .thread-group-rows > [data-current-row] > .group-member::after {
   opacity: 0.85;
   transform: translateY(10px) scaleX(0.9);
@@ -936,7 +958,7 @@ details[data-stack="2"] > .thread-group-rows > [data-current-row] > .group-membe
 }
 @media (prefers-reduced-motion: no-preference) {
   @supports (interpolate-size: allow-keywords) {
-    :is([data-thread-group], [data-captain-section]):not([data-sorting]) .thread-group-rows:has(> [data-current-row]) > li:not([data-current-row]) {
+    [data-thread-group]:not([data-sorting]) .thread-group-rows:has(> [data-current-row]) > li:not([data-current-row]) {
       overflow-y: clip;
       interpolate-size: allow-keywords;
       transition: height 200ms ease-in-out, padding-bottom 200ms ease-in-out, visibility 200ms;

@@ -1,7 +1,7 @@
 // @ts-nocheck -- runs with node:test; the project has no @types/node
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { compareThreadRollups, foldedCaptain, orderGroupRollups, rollupPriority, rollupThreads, splitCaptains } from "./thread-groups.js";
+import { compareThreadRollups, orderGroupRollups, rollupPriority, rollupThreads, splitCaptains } from "./thread-groups.js";
 
 const needsAttention = (t) => !t.archived_at && !t.settled_at && (t.status === "waiting" || t.status === "error" || (t.pending_questions ?? 0) > 0);
 
@@ -164,11 +164,9 @@ test("pinned captains go first once the list is sorted", () => {
   assert.deepEqual(splitCaptains(items).captains.map((i) => i.thread.id), ["pinned", "recent"]);
 });
 
-test("a folded section keeps the selected captain, or else the first one", () => {
-  const captains = [rollup("c1", promoted), rollup("c2", promoted)];
+test("a pinned captain goes before an unpinned one that needs attention", () => {
+  const items = [{ ...rollup("urgent", promoted), state: "attention-waiting" }, rollup("pinned", { ...promoted, pinned_at: "2026-01-03T00:00:00Z" })];
+  items.sort((a, b) => compareThreadRollups(a, b));
 
-  assert.equal(foldedCaptain(captains, "c2"), "c2");
-  assert.equal(foldedCaptain(captains, "loose"), "c1");
-  assert.equal(foldedCaptain(captains), "c1");
-  assert.equal(foldedCaptain([], "c1"), undefined);
+  assert.deepEqual(splitCaptains(items).captains.map((i) => i.thread.id), ["pinned", "urgent"]);
 });
