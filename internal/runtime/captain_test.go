@@ -239,3 +239,87 @@ func TestMaybeNudgeUnansweredCaptain(t *testing.T) {
 	}
 	m.maybeNudgeUnansweredCaptain(ctx, captain, q2, turnOutcome{status: "idle"})
 }
+
+func TestOwningCaptainAndTeamInstructionsDelta(t *testing.T) {
+	ctx := t.Context()
+	m, store := manager(t)
+	captain, err := store.Threads().Create(ctx, data.Thread{
+		NodeID: m.node, Provider: "fake", Mode: string(threadmode.Code), Title: "Cap",
+		CaptainPromotedAt:       strPtr(now()),
+		CaptainInstructions:     "Use opus for reviews.",
+		CaptainCrewInstructions: "Never edit go.sum directly.",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ensureThreadRuntime(t, m, captain.ID)
+
+	worker, err := store.Threads().Create(ctx, data.Thread{
+		NodeID: m.node, Provider: "fake", Mode: string(threadmode.Code), Title: "Worker",
+		CaptainID: &captain.ID,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ensureThreadRuntime(t, m, worker.ID)
+
+	sub, err := store.Threads().Create(ctx, data.Thread{
+		NodeID: m.node, Provider: "fake", Mode: string(threadmode.Code), Title: "Sub",
+		ParentID: &worker.ID,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ensureThreadRuntime(t, m, sub.ID)
+
+	// (a) Assigned worker resolves to captain.
+	gotCap, ok := m.owningCaptain(ctx, worker)
+	if !ok || gotCap.ID != captain.ID {
+		t.Fatalf("expected worker to resolve to captain %s, got ok=%v cap=%s", captain.ID, ok, gotCap.ID)
+	}
+	// (b) Subagent spawned by worker resolves to captain.
+	gotCap, ok = m.owningCaptain(ctx, sub)
+	if !ok || gotCap.ID != captain.ID {
+		t.Fatalf("expected subagent to resolve to captain %s, got ok=%v cap=%s", captain.ID, ok, gotCap.ID)
+	}
+	// teamInstructionsSection includes crew instructions.
+	sec := teamInstructionsSection(gotCap)
+	if !strings.Contains(sec, "Never edit go.sum directly.") {
+		t.Fatalf("expected crew instructions in section, got %q", sec)
+	}
+
+	// captainInstructions includes both sections.
+	capPrompt := m.captainInstructions("fake", "m1", nil, false, false, captain)
+	if !strings.Contains(capPrompt, "Use opus for reviews.") || !strings.Contains(capPrompt, "Never edit go.sum directly.") {
+		t.Fatalf("expected both instruction sections in captain prompt, got %q", capPrompt)
+	}
+
+	// First turn of worker records crewInstructions without injecting a delta into turn.Text.
+	t1 := &Turn{Session: "sess-1", Text: "start"}
+	commit1 := m.applyThreadState(ctx, worker, t1)
+	if strings.Contains(t1.Text, "team_instructions_update") {
+		t.Fatalf("first turn should not inject team_instructions_update: %q", t1.Text)
+	}
+	commit1()
+
+	// Updating crew instructions mid-session injects <team_instructions_update>.
+	if _, err := store.Threads().Patch(ctx, captain.ID, data.Fields{
+		"captain_crew_instructions": "Run go vet before finishing.",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	t2 := &Turn{Session: "sess-1", Text: "continue"}
+	commit2 := m.applyThreadState(ctx, worker, t2)
+	if !strings.Contains(t2.Text, "<team_instructions_update>") || !strings.Contains(t2.Text, "Run go vet before finishing.") {
+		t.Fatalf("expected team_instructions_update delta, got %q", t2.Text)
+	}
+	commit2()
+
+	// Unchanged turn sends no delta.
+	t3 := &Turn{Session: "sess-1", Text: "next"}
+	commit3 := m.applyThreadState(ctx, worker, t3)
+	if strings.Contains(t3.Text, "team_instructions_update") {
+		t.Fatalf("unchanged turn should not inject team_instructions_update: %q", t3.Text)
+	}
+	commit3()
+}

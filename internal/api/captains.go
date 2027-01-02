@@ -16,10 +16,12 @@ type CaptainCrewRequest struct {
 
 // CaptainOverview summarizes a captain thread's status, crew and pending crew requests.
 type CaptainOverview struct {
-	CaptainID string               `json:"captain_id"`
-	Status    string               `json:"status"`
-	Crew      []data.Thread        `json:"crew"`
-	Requests  []CaptainCrewRequest `json:"requests"`
+	CaptainID               string               `json:"captain_id"`
+	Status                  string               `json:"status"`
+	CaptainInstructions     string               `json:"captain_instructions"`
+	CaptainCrewInstructions string               `json:"captain_crew_instructions"`
+	Crew                    []data.Thread        `json:"crew"`
+	Requests                []CaptainCrewRequest `json:"requests"`
 }
 
 func (s *Server) getCaptainOverview(w http.ResponseWriter, r *http.Request) {
@@ -55,9 +57,11 @@ func (s *Server) getCaptainOverview(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, CaptainOverview{
-		CaptainID: t.ID,
-		Status:    t.CaptainStatus,
-		Crew:      crew,
-		Requests:  requests,
+		CaptainID:               t.ID,
+		Status:                  t.CaptainStatus,
+		CaptainInstructions:     t.CaptainInstructions,
+		CaptainCrewInstructions: t.CaptainCrewInstructions,
+		Crew:                    crew,
+		Requests:                requests,
 	})
 }

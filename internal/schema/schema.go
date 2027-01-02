@@ -312,6 +312,8 @@ var registry = []Entity{
 			{Name: "captain_promoted_at", Kind: Time, Nullable: true},
 			{Name: "captain_status", Kind: Text, Default: ""},
 			{Name: "captain_id", Kind: Text, Nullable: true},
+			{Name: "captain_instructions", Kind: Text, Default: ""},
+			{Name: "captain_crew_instructions", Kind: Text, Default: ""},
 			{Name: "provider", Kind: Text},
 			{Name: "model", Kind: Text},
 			{Name: "effort", Kind: Text},

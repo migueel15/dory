@@ -107,9 +107,23 @@ func TestCaptainsSetAssignAndArchive(t *testing.T) {
 		t.Fatalf("expected worker-1 captain_id to be nil after demotion, got %v", *wAfter.CaptainID)
 	}
 
-	// Re-promote, re-assign, and ArchiveGroup archives assigned crew too.
+	// SetCaptainInstructions rejects non-captains.
+	inst := "  Coordinate carefully.  "
+	crewInst := "  Follow repo style.  "
+	if _, err := svc.SetCaptainInstructions(ctx, cap1.ID, &inst, &crewInst); err == nil {
+		t.Fatal("expected error setting instructions on non-captain")
+	}
+
+	// Re-promote, set instructions, re-assign, and ArchiveGroup archives assigned crew too.
 	if _, err := svc.SetCaptain(ctx, cap1.ID, true); err != nil {
 		t.Fatal(err)
+	}
+	updated, err := svc.SetCaptainInstructions(ctx, cap1.ID, &inst, &crewInst)
+	if err != nil {
+		t.Fatalf("SetCaptainInstructions: %v", err)
+	}
+	if updated.CaptainInstructions != "Coordinate carefully." || updated.CaptainCrewInstructions != "Follow repo style." {
+		t.Fatalf("unexpected instructions: %q / %q", updated.CaptainInstructions, updated.CaptainCrewInstructions)
 	}
 	if _, err := svc.AssignCaptain(ctx, worker.ID, cap1.ID); err != nil {
 		t.Fatal(err)

@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"github.com/migueel15/dory/internal/data"
@@ -9,6 +10,7 @@ import (
 )
 
 type captainRuntime interface {
+	Running(threadID string) bool
 	ResetCaptainSession(ctx context.Context, threadID string) error
 	RecordSystemMessage(ctx context.Context, threadID, code, text string, params map[string]any)
 	QueueCaptainNotice(ctx context.Context, captainID string, notice runtime.CaptainNotice) error
@@ -153,6 +155,41 @@ func (s *Threads) AssignCaptain(ctx context.Context, threadID, captainID string)
 		if rt, ok := s.captainRT(); ok {
 			_ = rt.QueueCaptainNotice(ctx, captainID, runtime.CaptainNotice{Kind: "assigned", ThreadID: t.ID, Title: t.Title})
 			rt.ScheduleCaptainWake(captainID)
+		}
+	}
+	return updated, nil
+}
+
+// SetCaptainInstructions updates a captain's own instructions and/or its crew
+// instructions. If the captain is on this node and not currently running, its
+// session is reset so the next turn loads the fresh instructions into
+// Turn.Instructions. Running captains and crew threads receive the update as a
+// delta on their next turn.
+func (s *Threads) SetCaptainInstructions(ctx context.Context, id string, instructions, crewInstructions *string) (data.Thread, error) {
+	t, err := s.Store.Thread(ctx, id)
+	if err != nil {
+		return data.Thread{}, err
+	}
+	if !runtime.IsCaptain(t) {
+		return data.Thread{}, data.ErrInvalid.Msgf("target thread is not a captain")
+	}
+	fields := data.Fields{}
+	if instructions != nil {
+		fields["captain_instructions"] = strings.TrimSpace(*instructions)
+	}
+	if crewInstructions != nil {
+		fields["captain_crew_instructions"] = strings.TrimSpace(*crewInstructions)
+	}
+	if len(fields) == 0 {
+		return t, nil
+	}
+	updated, err := s.Store.PatchThread(ctx, id, fields)
+	if err != nil {
+		return data.Thread{}, err
+	}
+	if updated.NodeID == s.Node {
+		if rt, ok := s.captainRT(); ok && !rt.Running(id) {
+			_ = rt.ResetCaptainSession(ctx, id)
 		}
 	}
 	return updated, nil

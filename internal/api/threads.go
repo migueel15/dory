@@ -577,8 +577,10 @@ func (s *Server) mountThreads(mux *http.ServeMux) {
 			KeepWorktree      bool     `json:"keep_worktree"`
 			AllowInterrupt    bool     `json:"allow_interrupt"`
 			ExpectedActiveIDs []string `json:"expected_active_ids"`
-			Captain           *bool    `json:"captain,omitempty"`
-			CaptainID         *string  `json:"captain_id,omitempty"`
+			Captain                 *bool    `json:"captain,omitempty"`
+			CaptainID               *string  `json:"captain_id,omitempty"`
+			CaptainInstructions     *string  `json:"captain_instructions,omitempty"`
+			CaptainCrewInstructions *string  `json:"captain_crew_instructions,omitempty"`
 		}
 		if !decode(w, r, &body) {
 			return
@@ -590,6 +592,15 @@ func (s *Server) mountThreads(mux *http.ServeMux) {
 				return
 			}
 			t, err := s.Threads.SetCaptain(r.Context(), id, *body.Captain)
+			if err != nil {
+				writeErr(w, r, err)
+				return
+			}
+			writeJSON(w, http.StatusOK, t)
+			return
+		}
+		if body.Action == "set_captain_instructions" {
+			t, err := s.Threads.SetCaptainInstructions(r.Context(), id, body.CaptainInstructions, body.CaptainCrewInstructions)
 			if err != nil {
 				writeErr(w, r, err)
 				return

@@ -35,6 +35,8 @@ func TestCaptainCatalogVisibility(t *testing.T) {
 		"captain_status_update",
 		"captain_thread",
 		"captain_answer_request",
+		"captain_instructions_read",
+		"captain_instructions_update",
 		"subagent_spawn",
 		"list_threads",
 		"thread_send",
@@ -71,6 +73,8 @@ func TestCaptainCatalogVisibility(t *testing.T) {
 			"captain_status_update",
 			"captain_thread",
 			"captain_answer_request",
+			"captain_instructions_read",
+			"captain_instructions_update",
 		} {
 			if has(tools, name) {
 				t.Errorf("mode %q should not expose captain-only tool %q", mode, name)
@@ -183,5 +187,60 @@ func TestCaptainToolsFunctional(t *testing.T) {
 	}
 	if len(listOut.Crew) != 0 {
 		t.Fatalf("expected empty crew after give_back, got %v", listOut.Crew)
+	}
+
+	// captain_instructions_update & captain_instructions_read (self and other captain).
+	otherCap := data.Thread{
+		ID:                      "cap-2",
+		NodeID:                  "node-a",
+		Title:                   "Other Captain",
+		Kind:                    "implement",
+		Mode:                    "code",
+		Provider:                "codex",
+		Model:                   "gpt-5",
+		CaptainPromotedAt:       &promoted,
+		CaptainInstructions:     "Other rule",
+		CaptainCrewInstructions: "Other crew rule",
+	}
+	if _, err := rt.Register(ctx, otherCap, dir, ""); err != nil {
+		t.Fatal(err)
+	}
+	callTool("captain_instructions_update", map[string]any{
+		"captain_instructions": "Prefer small PRs.",
+		"crew_instructions":    "Write Go tests.",
+	})
+	readSelfRes := callTool("captain_instructions_read", map[string]any{})
+	var readSelf map[string]any
+	if err := json.Unmarshal([]byte(readSelfRes), &readSelf); err != nil {
+		t.Fatal(err)
+	}
+	if readSelf["captain_instructions"] != "Prefer small PRs." || readSelf["crew_instructions"] != "Write Go tests." {
+		t.Fatalf("unexpected self instructions: %v", readSelf)
+	}
+	readOtherRes := callTool("captain_instructions_read", map[string]any{"thread_id": "cap-2"})
+	var readOther map[string]any
+	if err := json.Unmarshal([]byte(readOtherRes), &readOther); err != nil {
+		t.Fatal(err)
+	}
+	if readOther["captain_instructions"] != "Other rule" || readOther["crew_instructions"] != "Other crew rule" {
+		t.Fatalf("unexpected other captain instructions: %v", readOther)
+	}
+
+	// pending_requests detailed in captain_thread(list).
+	callTool("captain_thread", map[string]any{"action": "take_over", "thread_id": "crew-1"})
+	if _, err := db.ExecContext(ctx, `INSERT INTO thread_requests(id, thread_id, kind, message_id, questions, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
+		"req-1", "crew-1", "question", "msg-1", `[{"question":"Which DB?","options":[{"label":"SQLite"},{"label":"Postgres"}]}]`, "2027-01-01T00:00:00Z"); err != nil {
+		t.Fatal(err)
+	}
+	listRes = callTool("captain_thread", map[string]any{"action": "list"})
+	if err := json.Unmarshal([]byte(listRes), &listOut); err != nil {
+		t.Fatal(err)
+	}
+	if len(listOut.Crew) != 1 {
+		t.Fatalf("expected 1 crew member, got %v", listOut.Crew)
+	}
+	pending, _ := listOut.Crew[0]["pending_requests"].([]any)
+	if len(pending) != 1 {
+		t.Fatalf("expected 1 pending request in captain_thread(list), got %v", listOut.Crew[0])
 	}
 }

@@ -15,9 +15,11 @@ import (
 // the first turn and never changes, so the system prompt cache stays warm;
 // dynamic is the last snapshot injected into the user message.
 type threadSessionState struct {
-	session string
-	static  string
-	dynamic string
+	session             string
+	static              string
+	dynamic             string
+	captainInstructions string
+	crewInstructions    string
 }
 
 func (m *Manager) resetThreadState(id string) {
@@ -63,19 +65,58 @@ func (m *Manager) applyThreadState(ctx context.Context, t data.Thread, turn *Tur
 	if strings.HasPrefix(strings.TrimSpace(turn.Text), "/") {
 		return func() {}
 	}
+	capInst := ""
+	crewInst := ""
+	if IsCaptain(t) {
+		capInst = strings.TrimSpace(t.CaptainInstructions)
+		crewInst = strings.TrimSpace(t.CaptainCrewInstructions)
+	} else if cap, ok := m.owningCaptain(ctx, t); ok {
+		crewInst = strings.TrimSpace(cap.CaptainCrewInstructions)
+	}
 	dynamic, noticeCount := m.dynamicThreadContextWithNotices(ctx, t, turn.Dir, next.static)
 	if newSession {
 		if dynamic != "" {
 			turn.Text = threadStateBlock("thread_state", dynamic) + turn.Text
 		}
 		next.dynamic = dynamic
-	} else if dynamic != current.dynamic {
-		body := dynamic
-		if body == "" {
-			body = "- No active artifacts or linked task."
+		next.captainInstructions = capInst
+		next.crewInstructions = crewInst
+	} else {
+		if dynamic != current.dynamic {
+			body := dynamic
+			if body == "" {
+				body = "- No active artifacts or linked task."
+			}
+			turn.Text = threadStateBlock("thread_state_update", body) + turn.Text
+			next.dynamic = dynamic
 		}
-		turn.Text = threadStateBlock("thread_state_update", body) + turn.Text
-		next.dynamic = dynamic
+		if IsCaptain(t) && (capInst != current.captainInstructions || crewInst != current.crewInstructions) {
+			var parts []string
+			if capInst != current.captainInstructions {
+				if capInst == "" {
+					parts = append(parts, "Captain instructions cleared.")
+				} else {
+					parts = append(parts, "## Captain instructions (this captain)\n"+capInst)
+				}
+			}
+			if crewInst != current.crewInstructions {
+				if crewInst == "" {
+					parts = append(parts, "Crew instructions cleared.")
+				} else {
+					parts = append(parts, "## Crew instructions (inherited by your team)\n"+crewInst)
+				}
+			}
+			turn.Text = threadStateBlock("captain_instructions_update", strings.Join(parts, "\n\n")) + turn.Text
+			next.captainInstructions = capInst
+			next.crewInstructions = crewInst
+		} else if !IsCaptain(t) && crewInst != current.crewInstructions {
+			body := crewInst
+			if body == "" {
+				body = "Team instructions cleared."
+			}
+			turn.Text = threadStateBlock("team_instructions_update", body) + turn.Text
+			next.crewInstructions = crewInst
+		}
 	}
 	return func() {
 		if noticeCount > 0 {

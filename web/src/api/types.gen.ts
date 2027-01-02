@@ -225,6 +225,8 @@ export type CaptainCrewRequest = {
 export type CaptainOverview = {
   "captain_id": string;
   "status": string;
+  "captain_instructions": string;
+  "captain_crew_instructions": string;
   "crew": Thread[];
   "requests": CaptainCrewRequest[];
 };
@@ -1312,6 +1314,8 @@ export type Thread = {
   "captain_promoted_at": string | null;
   "captain_status": string;
   "captain_id": string | null;
+  "captain_instructions": string;
+  "captain_crew_instructions": string;
   "provider": string;
   "model": string;
   "effort": string;
@@ -1374,6 +1378,8 @@ export type ThreadView = {
   "captain_promoted_at": string | null;
   "captain_status": string;
   "captain_id": string | null;
+  "captain_instructions": string;
+  "captain_crew_instructions": string;
   "provider": string;
   "model": string;
   "effort": string;

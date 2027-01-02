@@ -82,6 +82,15 @@ func TestCaptainEndpoints(t *testing.T) {
 		t.Fatalf("assign_captain status=%d body=%s", rec.Code, rec.Body.String())
 	}
 
+	rec = postAction("cap-1", map[string]any{
+		"action":                    "set_captain_instructions",
+		"captain_instructions":      "Keep PRs small.",
+		"captain_crew_instructions": "Do not touch vendor/.",
+	})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("set_captain_instructions status=%d body=%s", rec.Code, rec.Body.String())
+	}
+
 	getReq := httptest.NewRequest(http.MethodGet, "/api/threads/cap-1/captain", nil)
 	getRec := httptest.NewRecorder()
 	mux.ServeHTTP(getRec, getReq)
@@ -94,6 +103,9 @@ func TestCaptainEndpoints(t *testing.T) {
 	}
 	if overview.CaptainID != "cap-1" {
 		t.Fatalf("expected captain_id cap-1, got %q", overview.CaptainID)
+	}
+	if overview.CaptainInstructions != "Keep PRs small." || overview.CaptainCrewInstructions != "Do not touch vendor/." {
+		t.Fatalf("unexpected overview instructions: %q / %q", overview.CaptainInstructions, overview.CaptainCrewInstructions)
 	}
 	if len(overview.Crew) != 1 || overview.Crew[0].ID != "crew-1" {
 		t.Fatalf("expected crew-1 in overview, got %+v", overview.Crew)

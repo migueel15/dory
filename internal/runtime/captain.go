@@ -50,6 +50,52 @@ func IsCaptain(t data.Thread) bool {
 	return t.CaptainPromotedAt != nil && strings.TrimSpace(*t.CaptainPromotedAt) != ""
 }
 
+// owningCaptain walks the ownership chain (CaptainID, then ParentID) with cycle
+// protection (at most 8 hops) to find the captain that owns t.
+func (m *Manager) owningCaptain(ctx context.Context, t data.Thread) (data.Thread, bool) {
+	if m.store == nil {
+		return data.Thread{}, false
+	}
+	seen := map[string]bool{}
+	cur := t
+	for range 8 {
+		if cur.ID == "" || seen[cur.ID] {
+			return data.Thread{}, false
+		}
+		seen[cur.ID] = true
+		if IsCaptain(cur) {
+			return cur, true
+		}
+		nextID := ""
+		if cur.CaptainID != nil && strings.TrimSpace(*cur.CaptainID) != "" {
+			nextID = *cur.CaptainID
+		} else if cur.ParentID != nil && strings.TrimSpace(*cur.ParentID) != "" {
+			nextID = *cur.ParentID
+		}
+		if nextID == "" {
+			return data.Thread{}, false
+		}
+		next, err := m.store.Threads().Get(ctx, nextID)
+		if err != nil {
+			return data.Thread{}, false
+		}
+		cur = next
+	}
+	return data.Thread{}, false
+}
+
+func teamInstructionsSection(cap data.Thread) string {
+	crewInst := strings.TrimSpace(cap.CaptainCrewInstructions)
+	if crewInst == "" {
+		return ""
+	}
+	title := strings.TrimSpace(cap.Title)
+	if title == "" {
+		title = cap.ID
+	}
+	return "\n\n## Team instructions (from captain «" + title + "»)\nThese instructions apply to every thread and subagent working under this captain. Follow them strictly:\n\n" + crewInst
+}
+
 // CanBeCaptain checks whether a thread is eligible to be promoted to captain.
 func CanBeCaptain(t data.Thread) error {
 	if t.ArchivedAt != nil {
@@ -344,7 +390,7 @@ func (m *Manager) turnHasCaptainMessage(ctx context.Context, threadID, runID str
 
 const captainPromptNote = "Nota de Capitán: tus mensajes normales NO los ve el usuario. Responde siempre al usuario mediante la herramienta captain_message_user."
 
-func (m *Manager) captainInstructions(provider, model string, tools []string, deferredTools, dorySearch bool) string {
+func (m *Manager) captainInstructions(provider, model string, tools []string, deferredTools, dorySearch bool, thread data.Thread) string {
 	have := make(map[string]bool, len(tools))
 	for _, name := range tools {
 		have[name] = true
@@ -376,7 +422,8 @@ func (m *Manager) captainInstructions(provider, model string, tools []string, de
 - Do not poll or loop waiting for crew threads; their results arrive automatically.
 - Limit review-fix loops to at most 2 rounds before escalating to the user.
 - Ask the user for confirmation before merging, deploying, or taking irreversible actions.
-- Keep ` + "`captain_status_update`" + ` concise (35 characters or fewer) reflecting what the crew is doing right now.`
+- Keep ` + "`captain_status_update`" + ` concise (35 characters or fewer) reflecting what the crew is doing right now.
+- When the user gives durable rules about how to coordinate (preferred models/efforts, review criteria) or rules for the whole team (forbidden files, conventions), save them with ` + "`captain_instructions_update`" + ` so they survive compactions and future sessions. You can read another captain's instructions with ` + "`captain_instructions_read`" + `.`
 
 	parts := []string{head, rules}
 	deferredGroups := deferredTools || dorySearch
@@ -408,6 +455,12 @@ func (m *Manager) captainInstructions(provider, model string, tools []string, de
 	}
 	if custom := m.readCaptainCustomInstructions(); custom != "" {
 		parts = append(parts, "## Custom captain instructions\n"+custom)
+	}
+	if inst := strings.TrimSpace(thread.CaptainInstructions); inst != "" {
+		parts = append(parts, "## Captain instructions (this captain)\n"+inst)
+	}
+	if crewInst := strings.TrimSpace(thread.CaptainCrewInstructions); crewInst != "" {
+		parts = append(parts, "## Crew instructions (inherited by your team)\n"+crewInst)
 	}
 	return strings.Join(parts, "\n\n")
 }

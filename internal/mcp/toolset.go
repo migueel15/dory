@@ -47,17 +47,21 @@ var coreTools = map[string]bool{
 }
 
 var captainOnlyTools = map[string]bool{
-	"captain_message_user":   true,
-	"captain_status_update":  true,
-	"captain_thread":         true,
-	"captain_answer_request": true,
+	"captain_message_user":        true,
+	"captain_status_update":       true,
+	"captain_thread":              true,
+	"captain_answer_request":      true,
+	"captain_instructions_read":   true,
+	"captain_instructions_update": true,
 }
 
 var captainCoreTools = map[string]bool{
-	"captain_message_user":     true,
-	"captain_status_update":    true,
-	"captain_thread":           true,
-	"captain_answer_request":   true,
+	"captain_message_user":        true,
+	"captain_status_update":       true,
+	"captain_thread":              true,
+	"captain_answer_request":      true,
+	"captain_instructions_read":   true,
+	"captain_instructions_update": true,
 	"subagent_spawn":           true,
 	"subagent_status":          true,
 	"subagent_cancel":          true,
@@ -77,10 +81,12 @@ var captainCoreTools = map[string]bool{
 }
 
 var captainAllowedTools = map[string]bool{
-	"captain_message_user":     true,
-	"captain_status_update":    true,
-	"captain_thread":           true,
-	"captain_answer_request":   true,
+	"captain_message_user":        true,
+	"captain_status_update":       true,
+	"captain_thread":              true,
+	"captain_answer_request":      true,
+	"captain_instructions_read":   true,
+	"captain_instructions_update": true,
 	"subagent_spawn":           true,
 	"subagent_status":          true,
 	"subagent_cancel":          true,
@@ -296,7 +302,7 @@ func runTool[I any](ctx context.Context, name string, in I, fn func(context.Cont
 
 // toolScope returns the scope a tool needs from its name.
 func toolScope(name string) string {
-	for _, prefix := range []string{"list_", "get_", "search", "recall", "session_start", "plan_read", "artifact_list", "artifact_read", "automation_list", "automation_options", "automation_runs", "browser_tabs", "browser_read", "browser_screenshot", "browser_console", "browser_wait", "dory_diagnostics", "terminal_list", "terminal_read", "html_preview", "render_html", "show_image", "show_video", "generate_image"} {
+	for _, prefix := range []string{"list_", "get_", "search", "recall", "session_start", "plan_read", "captain_instructions_read", "artifact_list", "artifact_read", "automation_list", "automation_options", "automation_runs", "browser_tabs", "browser_read", "browser_screenshot", "browser_console", "browser_wait", "dory_diagnostics", "terminal_list", "terminal_read", "html_preview", "render_html", "show_image", "show_video", "generate_image"} {
 		if strings.HasPrefix(name, prefix) {
 			return "read"
 		}

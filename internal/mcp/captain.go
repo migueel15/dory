@@ -82,6 +82,27 @@ func addCaptainTools(ts *toolset, s *Deps) {
 					"pending_questions": c.PendingQuestions,
 					"node_id":           c.NodeID,
 				}
+				if c.NodeID == s.Node.ID && s.Runtime != nil {
+					if reqs, err := s.Runtime.Requests(ctx, c.ID); err == nil && len(reqs) > 0 {
+						pending := make([]map[string]any, 0, len(reqs))
+						for _, req := range reqs {
+							entry := map[string]any{
+								"request_id": req.ID,
+								"kind":       req.Kind,
+							}
+							if req.Kind == "secret" {
+								if req.Secret != nil {
+									entry["label"] = req.Secret.Label
+									entry["reason"] = req.Secret.Reason
+								}
+							} else {
+								entry["questions"] = req.Questions
+							}
+							pending = append(pending, entry)
+						}
+						item["pending_requests"] = pending
+					}
+				}
 				items = append(items, item)
 			}
 			return map[string]any{"crew": items}, nil
@@ -156,5 +177,54 @@ func addCaptainTools(ts *toolset, s *Deps) {
 			return nil, err
 		}
 		return map[string]any{"ok": true}, nil
+	})
+
+	type instructionsReadIn struct {
+		ThreadID string `json:"thread_id,omitempty" jsonschema:"Captain thread ID to read (defaults to current thread)"`
+	}
+	add(ts, "captain_instructions_read", "Read the persistent captain instructions and crew instructions for this captain or another captain.", func(ctx context.Context, in instructionsReadIn) (any, error) {
+		id, err := threadID(ctx, in.ThreadID)
+		if err != nil {
+			return nil, err
+		}
+		if s.Store == nil {
+			return nil, apperr.New(apperr.Invalid, "store is not available")
+		}
+		target, err := s.Store.Thread(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		if !runtime.IsCaptain(target) {
+			return nil, apperr.New(apperr.Invalid, "target thread is not a captain")
+		}
+		return map[string]any{
+			"thread_id":            target.ID,
+			"title":                target.Title,
+			"captain_instructions": target.CaptainInstructions,
+			"crew_instructions":    target.CaptainCrewInstructions,
+		}, nil
+	})
+
+	type instructionsUpdateIn struct {
+		CaptainInstructions *string `json:"captain_instructions,omitempty" jsonschema:"Durable instructions for this captain"`
+		CrewInstructions    *string `json:"crew_instructions,omitempty" jsonschema:"Durable instructions inherited by every thread and subagent in this captain's crew"`
+	}
+	add(ts, "captain_instructions_update", "Update this captain's persistent instructions and/or crew instructions inherited by its team.", func(ctx context.Context, in instructionsUpdateIn) (any, error) {
+		id, err := threadID(ctx, "")
+		if err != nil {
+			return nil, err
+		}
+		if s.Threads == nil {
+			return nil, apperr.New(apperr.Invalid, "thread service is not available")
+		}
+		updated, err := s.Threads.SetCaptainInstructions(ctx, id, in.CaptainInstructions, in.CrewInstructions)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{
+			"thread_id":            updated.ID,
+			"captain_instructions": updated.CaptainInstructions,
+			"crew_instructions":    updated.CaptainCrewInstructions,
+		}, nil
 	})
 }
