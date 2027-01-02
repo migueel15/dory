@@ -168,7 +168,10 @@ type Thread struct {
 	// OriginID is the thread whose agent created this one; it is not its parent.
 	OriginID *string `json:"origin_id"`
 	// SideOf is the thread this conversation is a side chat of.
-	SideOf      *string `json:"side_of"`
+	SideOf            *string `json:"side_of"`
+	CaptainPromotedAt *string `json:"captain_promoted_at"`
+	CaptainStatus     string  `json:"captain_status"`
+	CaptainID         *string `json:"captain_id"`
 	Provider    string  `json:"provider"`
 	Model       string  `json:"model"`
 	Effort      string  `json:"effort"`

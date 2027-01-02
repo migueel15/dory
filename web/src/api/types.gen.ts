@@ -1296,6 +1296,9 @@ export type Thread = {
   "parent_id": string | null;
   "origin_id": string | null;
   "side_of": string | null;
+  "captain_promoted_at": string | null;
+  "captain_status": string;
+  "captain_id": string | null;
   "provider": string;
   "model": string;
   "effort": string;
@@ -1355,6 +1358,9 @@ export type ThreadView = {
   "parent_id": string | null;
   "origin_id": string | null;
   "side_of": string | null;
+  "captain_promoted_at": string | null;
+  "captain_status": string;
+  "captain_id": string | null;
   "provider": string;
   "model": string;
   "effort": string;
