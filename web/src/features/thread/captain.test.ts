@@ -193,8 +193,8 @@ test("captainCardLine says what the captain asks, then its message, its crew or 
   assert.deepEqual(captainCardLine({ status: "waiting", captain_status: "Revisando" }, "attention-waiting", counts), { text: "Te necesita", tone: "warning" });
   assert.deepEqual(captainCardLine({ status: "error" }, "attention-error"), { text: "Error", tone: "danger" });
   assert.deepEqual(captainCardLine({ ...t, captain_status: "Revisando" }, "attention-waiting", counts), { text: "Revisando", tone: "warning" });
-  assert.deepEqual(captainCardLine(t, "waiting-subagents", counts), { text: "1 en curso", tone: "info" });
-  assert.deepEqual(captainCardLine({ ...t, unread: true }, "idle"), { text: "Terminado", tone: "success" });
+  assert.deepEqual(captainCardLine(t, "waiting-subagents", counts), { text: "1 en curso", tone: "muted" });
+  assert.deepEqual(captainCardLine({ ...t, unread: true }, "idle"), { text: "Terminado", tone: "muted" });
   assert.deepEqual(captainCardLine(t, "idle"), { text: "Capitán", tone: "muted" });
   assert.deepEqual(captainCardLine(t, "working", counts, true), { text: "Sin conexión", tone: "muted" });
 });

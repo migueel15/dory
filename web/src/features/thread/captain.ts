@@ -65,11 +65,11 @@ export function formatCrewCounts(counts?: CrewCounts): string {
   return counts.total === 1 ? "1 hilo" : `${counts.total} hilos`;
 }
 
-export type CaptainLine = { text: string; tone: "warning" | "danger" | "info" | "success" | "muted" };
+export type CaptainLine = { text: string; tone: "warning" | "danger" | "muted" };
 
 // captainCardLine is the status line of a captain's card: what it asks of the
 // user itself, else what it says it is doing, else how its crew is. The colour
-// follows the state rolled up from the crew, so a message does not hide it.
+// warns when something down the crew needs the user, so a message does not hide it.
 export function captainCardLine(
   t: Pick<Thread, "status" | "pending_questions" | "captain_status" | "unread">,
   state: RollupState,
@@ -82,9 +82,9 @@ export function captainCardLine(
   const [label, tone]: [string | undefined, CaptainLine["tone"]] =
     state === "attention-waiting" ? ["Te necesita", "warning"]
     : state === "attention-error" ? ["Error", "danger"]
-    : state === "working" ? ["En curso", "info"]
-    : state === "waiting-subagents" ? ["Esperando", "info"]
-    : t.unread ? ["Terminado", "success"]
+    : state === "working" ? ["En curso", "muted"]
+    : state === "waiting-subagents" ? ["Esperando", "muted"]
+    : t.unread ? ["Terminado", "muted"]
     : [undefined, "muted"];
   return { text: t.captain_status || (counts ? formatCrewCounts(counts) : label ?? "Capitán"), tone };
 }

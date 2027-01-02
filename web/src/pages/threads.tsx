@@ -5,7 +5,7 @@ import { AnimatedTitle } from "../components/animated-title";
 import { ContextMenu, type ContextAction } from "../components/context-menu";
 import { askConfirm, askConfirmWithOption } from "../components/confirm";
 import { ProjectIcon } from "../components/project-icon";
-import { Archive,Trash,GitPullRequest,ArrowBendUpLeft,CaretRight,ChatCircle,Command,Compass,FolderSimplePlus,GitBranch,ListPlus,List,MagnifyingGlass,Plus,PushPin,PushPinSlash,SidebarSimple,X } from "@phosphor-icons/react";
+import { Archive,Trash,GitPullRequest,ArrowBendUpLeft,CaretRight,ChatCircle,Command,FolderSimplePlus,GitBranch,ListPlus,List,MagnifyingGlass,Plus,PushPin,PushPinSlash,SidebarSimple,X } from "@phosphor-icons/react";
 import { Icon } from "../components/icon";
 import { showToast } from "../components/notices";
 import { canAssignToCaptain, captainCardLine, isCaptain, type CrewCounts } from "../features/thread/captain";
@@ -363,7 +363,7 @@ export function ThreadList({ drawer, folded = false, onFold, brand, top, nav, bo
           {/* Captains head the list, pinned first, each over a stack that stands for its crew. They take no
               part in dragging, and the list stays even empty, so the virtual one below notices its height. */}
           <ul>
-            {captains.map(item => <li key={item.thread.id} className="relative pb-3">
+            {captains.map(item => <li key={item.thread.id} className="relative pb-2.5">
               <div className="captain-stack">{threadCard(item)}</div>
             </li>)}
           </ul>
@@ -932,13 +932,13 @@ function ThreadRow({ t, state, project, refs, env, listVisible, hasDraft, hasChi
     />
   ) : (
     <span className={`flex min-w-0 flex-1 items-center gap-1.5 text-sm ${titleTone} ${unread ? "font-semibold" : "font-medium"}`}>
-      {captain && <Icon icon={Compass} className="size-3.5 shrink-0 text-accent-mark" />}
       <span className="min-w-0 truncate"><AnimatedTitle id={t.id} text={t.title || "Hilo"} /></span>
     </span>
   );
   // A captain's card says less than the others: title and time, status and project.
   const line = captain ? captainCardLine(t, state, crewCounts, offline) : undefined;
-  const lineTone = { warning: "text-warning-text", danger: "text-danger-text", info: "text-info-text", success: "text-success-text", muted: metaTone };
+  const lineTone = { warning: "text-warning-text", danger: "text-danger-text", muted: metaTone };
+  const shape = captain ? "gap-1 py-2.5" : "gap-0.5 py-1.5";
   const body = archived ? (
     <span className="flex h-6 min-w-0 items-center gap-2">
       {chat ? <Icon icon={ChatCircle} className="size-4 shrink-0 text-slate-500 dark:text-muted" /> : <ProjectIcon project={project} className="size-4 shrink-0" />}
@@ -948,15 +948,17 @@ function ThreadRow({ t, state, project, refs, env, listVisible, hasDraft, hasChi
       </span>
     </span>
   ) : line ? <>
-    <span className={`flex h-5 min-w-0 items-center gap-2 ${hasDraft ? "pr-6" : ""}`}>
-      {titleField}
-      <span className={`shrink-0 text-xs tabular-nums ${metaTone} ${hasDraft ? "" : hoverFade}`}>{time}</span>
-    </span>
+    <span className={`flex min-w-0 items-center ${hasDraft ? "pr-6" : ""}`}>{titleField}</span>
     <span className={`truncate text-xs leading-4 tabular-nums ${lineTone[line.tone]}`}>{line.text}</span>
-    {project && <span className={`flex h-4 min-w-0 items-center gap-1 text-xs ${metaTone}`}>
-      <ProjectIcon project={project} className="size-4 shrink-0" />
-      <span className="min-w-0 truncate">{project.name}</span>
-    </span>}
+    <span className={`flex h-4 min-w-0 items-center gap-2 text-xs ${metaTone}`}>
+      <span className="flex min-w-0 flex-1 items-center gap-1.5">
+        {project && <>
+          <ProjectIcon project={project} className="size-4 shrink-0" />
+          <span className="min-w-0 truncate">{project.name}</span>
+        </>}
+      </span>
+      <span className={`shrink-0 tabular-nums ${hasDraft ? "" : hoverFade}`}>{time}</span>
+    </span>
   </> : <>
     {/* Project, then the state: a pending action replaces the time. */}
     <span className={`flex h-5 min-w-0 items-center gap-2 text-xs ${hasDraft ? "pr-6 text-warning-text" : metaTone}`}>
@@ -995,6 +997,8 @@ function ThreadRow({ t, state, project, refs, env, listVisible, hasDraft, hasChi
     ? "ring-1 ring-accent-mark bg-accent-subtle/40"
     : hasDraft
     ? "bg-warning-subtle group-hover/row:bg-warning-subtle [&.active]:bg-warning-subtle dark:group-hover/row:bg-warning/15 dark:[&.active]:bg-warning/15"
+    : captain
+    ? ""
     : "group-hover/row:bg-slate-100 dark:group-hover/row:bg-raised [&.active]:bg-slate-200 dark:[&.active]:bg-hover";
   return (
     <div data-thread-card data-draft-card={hasDraft || undefined}
@@ -1004,12 +1008,12 @@ function ThreadRow({ t, state, project, refs, env, listVisible, hasDraft, hasChi
       className="group/row relative">
       {/* A thread whose node is offline stays listed but cannot be opened. */}
       {offline ? <div aria-disabled title={`${env.name} no está conectado: este hilo no se puede abrir ahora`} onContextMenu={menu.open}
-        className={`flex min-w-0 cursor-not-allowed flex-col gap-0.5 rounded-lg px-3 py-1.5 opacity-50 ${hasDraft ? "bg-warning-subtle" : ""}`}>{body}</div>
+        className={`flex min-w-0 cursor-not-allowed flex-col rounded-lg px-3 opacity-50 ${shape} ${hasDraft ? "bg-warning-subtle" : ""}`}>{body}</div>
       : <Link draggable={false} to="/threads/$threadId" params={{ threadId: t.id }} onContextMenu={menu.open}
         onPointerEnter={(e) => prefetcher.enter(t.id, e.pointerType)}
         onPointerLeave={() => prefetcher.leave(t.id)}
         onFocus={() => prefetcher.focus(t.id)}
-        className={`group flex min-w-0 flex-col gap-0.5 rounded-lg px-3 py-1.5 ${cardTone}`}>{body}</Link>}
+        className={`group flex min-w-0 flex-col rounded-lg px-3 ${shape} ${cardTone}`}>{body}</Link>}
       {hasDraft && (
         <button type="button" onClick={() => clearThreadDraft(t.id)} title="Descartar borrador" aria-label="Descartar borrador"
           className="absolute right-1.5 top-1 z-10 grid size-6 place-items-center rounded-md text-warning-text transition-colors hover:bg-warning/25 hover:text-warning-text dark:hover:bg-warning-subtle">
@@ -1023,7 +1027,7 @@ function ThreadRow({ t, state, project, refs, env, listVisible, hasDraft, hasChi
             <Icon icon={ArrowBendUpLeft} className="size-3.5" />
           </button>
         ) : (
-          <div className="pointer-events-none absolute right-2 top-1 z-10 flex items-center gap-1.5 opacity-0 transition-opacity duration-100 group-hover/row:opacity-100 group-has-[[data-row-action]:focus-visible]/row:opacity-100">
+          <div className={`${captain ? "bottom-1.5" : "top-1"} pointer-events-none absolute right-2 z-10 flex items-center gap-1.5 opacity-0 transition-opacity duration-100 group-hover/row:opacity-100 group-has-[[data-row-action]:focus-visible]/row:opacity-100`}>
             {!captain && (offline || state !== "idle" || unread) && (
               <RowState t={t} state={state} unread={unread} offline={offline} compact />
             )}
