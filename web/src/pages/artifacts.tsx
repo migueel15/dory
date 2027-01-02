@@ -5,16 +5,16 @@ import type { ContextAction } from "../components/context-menu";
 import { Icon } from "../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link,useNavigate,useParams,useSearch } from "@tanstack/react-router";
-import { useEffect,useRef,useState } from "react";
+import { useEffect,useRef,useState,type ReactNode } from "react";
 import { api,type Thread } from "../api/client";
 import { useArtifact,useArtifacts,useArtifactThreads } from "../api/queries/artifacts";
 import { useCall,useProjects } from "../api/queries/hooks";
 import { qk } from "../api/queries/keys";
 import { Badge, Button, ErrorText, Modal, Notice, PageHeader, popupRow, Select, iconButton, FilterBar, SearchInput, Segmented } from "../components/ui";
-import { ArtifactActionScope } from "../features/artifacts/artifact-actions";
+import { ArtifactActionScope,useArtifactActions } from "../features/artifacts/artifact-actions";
 import { ArtifactBody } from "../features/artifacts/artifact-body";
 import { FloatingBox,FloatingComposer } from "../features/artifacts/floating-composer";
-import { showPanelTab } from "../features/thread/side-panel";
+import { showPanelTab,SidePanelToggle,type SidePanelState } from "../features/thread/side-panel";
 import { autoMessage } from "../lib/auto-message";
 import { NewThread } from "./home";
 
@@ -158,9 +158,32 @@ export function ArtifactView() {
   return <ArtifactScreen key={id} id={id} fresh={fresh} />;
 }
 
+// LeaveOnEscape goes back to the panel with Esc, unless the key is for something
+// open over the artifact, a comment under way or a field being written in.
+function LeaveOnEscape({ onLeave }: { onLeave: () => void }) {
+  const { active } = useArtifactActions();
+  const leave = useRef(onLeave);
+  useEffect(() => { leave.current = onLeave; });
+  useEffect(() => {
+    if (active) return;
+    // It looks before anything else handles the key, while what it closes is still there.
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.isComposing || !(e.target instanceof Element)) return;
+      if (e.target !== document.body && !e.target.closest("[data-artifact-screen]")) return;
+      if (e.target.closest('input, textarea, select, [contenteditable="true"], .excalidraw')) return;
+      const over = document.querySelectorAll('.popup, dialog[open], [aria-modal="true"]');
+      if (![...over].some((el) => el.getClientRects().length)) leave.current();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [active]);
+  return null;
+}
+
 // The same screen before and after sending a message. Inside a thread the
-// destination is fixed. In Artefactos it defaults to the last linked thread.
-export function ArtifactScreen({ id, threadId, fresh }: { id: string; threadId?: string; fresh?: boolean }) {
+// destination is fixed, and the full screen of its panel (panel, with switcher to
+// change tab). In Artefactos it defaults to the last linked thread.
+export function ArtifactScreen({ id, threadId, fresh, panel, switcher }: { id: string; threadId?: string; fresh?: boolean; panel?: SidePanelState; switcher?: ReactNode }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const a = useArtifact(id).data;
@@ -169,7 +192,7 @@ export function ArtifactScreen({ id, threadId, fresh }: { id: string; threadId?:
   const target = threadId ?? (fresh || newThread ? NEW : threads.data ? threads.data[0]?.id ?? NEW : undefined);
   const linked = target === NEW ? undefined : target;
   const live = !!a && !a.archived_at;
-  const toPanel = (thread: string) => showPanelTab(thread, "artifacts", { artifact: id, full: false });
+  const toPanel = (thread: string) => showPanelTab(thread, "artifacts", { artifact: id, full: false }, false);
   const archive = useCall(() => api.artifacts.archive(id), {
     onSuccess: async () => {
       if (threadId) toPanel(threadId);
@@ -182,28 +205,32 @@ export function ArtifactScreen({ id, threadId, fresh }: { id: string; threadId?:
     else setNewThread(true);
   };
   const goTo = (threadId: string) => {
-    showPanelTab(threadId, "artifacts", { artifact: id, full: true });
+    showPanelTab(threadId, "artifacts", { artifact: id, full: true, back: true });
     void navigate({ to: "/threads/$threadId", params: { threadId } });
   };
-  const lead = <Link to="/artifacts" className={`${iconButton} max-sm:size-11`} aria-label="Artefactos" title="Artefactos"><Icon icon={ArrowLeft} className="size-4" /></Link>;
+  const place = panel?.meta.artifacts;
+  // From the panel the way back is the button that expanded it.
+  const lead = <>{switcher}{(!panel || place?.back) && <Link to="/artifacts" className={`${iconButton} max-sm:size-11`} aria-label="Artefactos" title="Artefactos"><Icon icon={ArrowLeft} className="size-4" /></Link>}</>;
   const actions = !!threads.data?.length && <LinkedThreadsMenu threads={threads.data} onSelect={goTo} onNew={live ? onNew : undefined} />;
   const more: ContextAction[] = [];
-  if (linked) more.push({
+  if (linked && !threadId) more.push({
     label: "Abrir en el panel del hilo", icon: <Icon icon={ArrowsIn} className="size-4" />,
     run: () => {
       toPanel(linked);
-      if (!threadId) void navigate({ to: "/threads/$threadId", params: { threadId: linked } });
+      void navigate({ to: "/threads/$threadId", params: { threadId: linked } });
     },
   });
   if (live) more.push({
-    label: "Enviar a la papelera", icon: <Icon icon={Trash} className="size-4" />, danger: true, separated: !!linked,
+    label: "Enviar a la papelera", icon: <Icon icon={Trash} className="size-4" />, danger: true, separated: more.length > 0,
     disabled: archive.isPending, run: () => archive.mutate(),
   });
   return (
-    <div className={`flex min-w-0 flex-col bg-slate-50 dark:bg-canvas max-sm:safe-area max-sm:fixed max-sm:inset-x-0 max-sm:top-0 max-sm:bottom-[calc(0px_-_var(--keyboard-resize,0px))] max-sm:z-[35] ${threadId ? "sm:relative sm:flex-1" : "sm:full-section"}`}>
+    <div data-artifact-screen className={`flex min-w-0 flex-col bg-slate-50 dark:bg-canvas max-sm:safe-area max-sm:fixed max-sm:inset-x-0 max-sm:top-0 max-sm:bottom-[calc(0px_-_var(--keyboard-resize,0px))] max-sm:z-[35] ${threadId ? "sm:relative sm:flex-1" : "sm:full-section"}`}>
       <ErrorText error={archive.error ?? threads.error} />
       <ArtifactActionScope threadId={linked}>
-        <ArtifactBody id={id} threadId={linked} top lead={lead} actions={actions} more={more} />
+        {panel && <LeaveOnEscape onLeave={panel.toggleExpanded} />}
+        <ArtifactBody id={id} threadId={linked} top lead={lead} actions={actions} more={more} end={panel && <SidePanelToggle panel={panel} inline />}
+          initialPage={place?.page} onPageChange={panel && ((page, visiblePages) => panel.setMeta("artifacts", { page, visiblePages }))} />
         {live && target && (
           <FloatingBox>
             {linked ? (

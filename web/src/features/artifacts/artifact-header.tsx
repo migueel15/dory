@@ -11,9 +11,10 @@ import { Button,ErrorText,iconButton } from "../../components/ui";
 import { windowCloseInset } from "../../lib/window-close";
 
 // What the surrounding view gives to any kind of artifact. lead and actions go
-// at both ends of its header; top says it fills the screen, with the header at
-// the top of the window and the box of the thread floating over the bottom.
-export type ArtifactViewProps = { id: string; threadId?: string; lead?: ReactNode; actions?: ReactNode; more?: ContextAction[]; top?: boolean };
+// at both ends of its header, with end after everything else; top says it fills
+// the screen, with the header at the top of the window and the box of the thread
+// floating over the bottom.
+export type ArtifactViewProps = { id: string; threadId?: string; lead?: ReactNode; actions?: ReactNode; end?: ReactNode; more?: ContextAction[]; top?: boolean };
 
 // floatingRoom is the space under the content for the box that floats over it.
 export const floatingRoom = "pb-36 sm:pb-32";
@@ -21,7 +22,7 @@ export const floatingRoom = "pb-36 sm:pb-32";
 // ArtifactHeader is the first row of every artifact, whatever its kind: icon,
 // title to rename, project, state and version, then the tools of the kind and
 // the actions of the view.
-export function ArtifactHeader({ a, lead, state, tools, actions, more, top }: Omit<ArtifactViewProps, "id" | "threadId"> & {
+export function ArtifactHeader({ a, lead, state, tools, actions, end, more, top }: Omit<ArtifactViewProps, "id" | "threadId"> & {
   // Missing while it loads.
   a?: Artifact;
   state?: string;
@@ -66,6 +67,7 @@ export function ArtifactHeader({ a, lead, state, tools, actions, more, top }: Om
             </button>
             {open && <ContextMenu anchor={{ to: trigger, at: "bottom-left" }} actions={more} onClose={close} label="Opciones del artefacto" />}
           </>}
+          {end}
         </div>
       </div>
       {archived && (

@@ -18,7 +18,7 @@ import { ArtifactDocComments } from "./artifact-doc-comments";
 import { ArtifactHeader,floatingRoom,type ArtifactViewProps } from "./artifact-header";
 
 // ArtifactDoc shows a Markdown document: its header and the editor.
-export function ArtifactDoc({ threadId, a, lead, actions, more, top }: ArtifactViewProps & { a: Artifact }) {
+export function ArtifactDoc({ threadId, a, lead, actions, end, more, top }: ArtifactViewProps & { a: Artifact }) {
   const qc = useQueryClient();
   const { active: commenting } = useArtifactActions();
   const [following, setFollow] = useFollowing();
@@ -78,7 +78,7 @@ export function ArtifactDoc({ threadId, a, lead, actions, more, top }: ArtifactV
   const follow = () => setFollow(!following);
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <ArtifactHeader a={a} lead={lead} actions={actions} top={top} state={syncLabel(doc.state)}
+      <ArtifactHeader a={a} lead={lead} actions={actions} end={end} top={top} state={syncLabel(doc.state)}
         more={top ? [
           { label: "Buscar en el documento", icon: <Icon icon={MagnifyingGlass} className="size-4" />, run: search.openSearch },
           ...(!archived ? [{ label: "Insertar imagen", icon: <Icon icon={Image} className="size-4" />, run: insertImage }] : []),

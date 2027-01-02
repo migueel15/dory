@@ -85,7 +85,7 @@ function ReadOnlyCode({ code }: { code: string }) {
 // ArtifactApp renders an `app` (React TSX) artifact inside a sandboxed
 // iframe with a read-only CodeMirror code view, runtime error banner, and the
 // window.dory.storage postMessage bridge.
-export function ArtifactApp({ a, id, threadId, lead, actions, more, top }: ArtifactViewProps & { a: Artifact }) {
+export function ArtifactApp({ a, id, threadId, lead, actions, end, more, top }: ArtifactViewProps & { a: Artifact }) {
   const dark = useIsDark();
   const sans = useUiFont();
   const mono = useTerminalFont();
@@ -231,7 +231,7 @@ export function ArtifactApp({ a, id, threadId, lead, actions, more, top }: Artif
   const tools = view === "preview" ? [reload, changeView] : [changeView];
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col">
-      <ArtifactHeader a={a} lead={lead} actions={actions} top={top}
+      <ArtifactHeader a={a} lead={lead} actions={actions} end={end} top={top}
         more={top ? [...tools, ...(more ?? [])] : undefined}
         tools={!top && tools.map(({ label, icon, run }) => (
           <button key={label} type="button" className={iconButton} title={label} aria-label={label} onClick={run}>{icon}</button>

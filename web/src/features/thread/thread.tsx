@@ -51,6 +51,7 @@ import { terminalApi } from "../../lib/terminal/client";
 import { FloatingBrowser } from "./floating-browser";
 import { DevicePanel,FloatingWindow } from "./device-panel";
 import { SideChat,SideTabLabel } from "./side-chat";
+import { PanelSwitcher,type PanelTabs } from "./panel-switcher";
 import { SidePanel,SidePanelToggle,kindOf,showSideTab,useSidePanel,type SidePanelState } from "./side-panel";
 import { ThreadInfo,headerButton } from "./thread-info";
 import { useThreadMenu } from "./thread-menu";
@@ -87,8 +88,7 @@ function ThreadContent({ threadId }: { threadId: string }) {
       if ((kind === "diff" && !f.git) || (kind === "files" && !f.files) || (kind === "terminal" && !f.terminal) || (kind === "plan" && !f.tasks)) panel.close(tab);
     }
   }, [thread?.mode, threadId]); // eslint-disable-line react-hooks/exhaustive-deps
-  const artifacts = panel.meta.artifacts;
-  const fullArtifact = artifacts?.full && panel.tabs.includes("artifacts") ? artifacts.artifact : undefined;
+  const fullArtifact = panel.full;
   // The agent opens or closes a device tab; the user watches what it does.
   const [reference, setReference] = useState<{ path: string; thread: string; sourceThread?: string; key: string }>();
   const latest = useRef(panel);
@@ -96,7 +96,7 @@ function ThreadContent({ threadId }: { threadId: string }) {
   useEffect(() => events.referenceOpened.on((file) => {
     if (file.thread !== threadId) return;
     setReference({ ...file, key: uuid() });
-    latest.current.show("reference", { name: file.path.split("/").pop() });
+    latest.current.show("reference", { name: file.path.split("/").pop() }, true);
   }), [threadId]);
   useEffect(() => {
     return events.deviceChanged.on((d) => {
@@ -119,9 +119,9 @@ function ThreadContent({ threadId }: { threadId: string }) {
   useEffect(() => {
     return events.artifactOpened.on((d) => {
       if (d.thread !== threadId) return;
-      // A board or document already in full screen stays there.
+      // The one already open stays as it is, also in full screen.
       const cur = latest.current.meta.artifacts;
-      latest.current.show("artifacts", { artifact: d.artifact, ...(cur?.full && cur.artifact === d.artifact ? { full: true } : {}) });
+      latest.current.show("artifacts", cur?.artifact === d.artifact ? cur : { artifact: d.artifact });
     });
   }, [threadId]);
   // The agent opens or closes a terminal; its tab appears in the panel and shows the name the node gives it.
@@ -174,7 +174,7 @@ function ThreadContent({ threadId }: { threadId: string }) {
   };
   const browserKeyboard = useRef<HTMLTextAreaElement>(null);
   const floatingBrowser = panel.tabs.includes("browser") && !!panel.meta.browser?.floating;
-  const dockBrowser = () => panel.show("browser", { floating: false });
+  const dockBrowser = () => panel.show("browser", { floating: false }, true);
   const browserView = (
     <BrowserPanel keyboard={browserKeyboard} compact={floatingBrowser} threadId={threadId} remote={local === false}>
       {floatingBrowser && <div data-browser-handle="move" title="Mover ventana" className="grid h-11 min-w-8 flex-1 touch-none cursor-move select-none place-items-center">
@@ -192,6 +192,11 @@ function ThreadContent({ threadId }: { threadId: string }) {
   );
   const deviceView = (k: string, floating = false) => <DevicePanel key={k} node={thread?.node_id ?? "local"} serial={panel.meta[k]?.serial ?? null} floating={floating} onFloat={(v) => panel.setMeta(k, { floating: v })}
     onSerial={(serial, name) => panel.setMeta(k, serial ? { serial, ...(panel.meta[k]?.name ? {} : { name }) } : { serial: undefined })} />;
+  const tabs: PanelTabs = {
+    onPick: pickTab, hints: { side: sideHint },
+    tabLabel: (k) => kindOf(k) === "side" ? <SideTabLabel id={k.slice("side:".length)} /> : undefined,
+    available: [...(canSide ? ["side" as const] : []), ...(local && features.git ? ["diff" as const] : []), ...(taskId && features.tasks ? ["plan" as const] : []), "artifacts" as const, ...(features.files ? ["files" as const] : []), "device" as const, ...(features.terminal ? ["terminal" as const] : []), "browser" as const],
+  };
   return (
     // The view takes the page's right padding but for one pixel, so the scroll bar runs along the edge.
     <div {...(fullArtifact ? {} : swipe)} className={`relative flex max-sm:-mx-2 max-lg:overflow-x-clip h-[calc(100dvh_-_var(--page-chrome)_-_var(--tabbar))] min-h-0 ${fullArtifact ? "sm:full-section" : "sm:-mr-[15px]"}`}>
@@ -202,10 +207,9 @@ function ThreadContent({ threadId }: { threadId: string }) {
         <Header threadId={threadId} panel={panel} />
         {!fullArtifact && <ThreadChat threadId={threadId} underHeader />}
       </div>
-      {fullArtifact && <Suspense fallback={null}><ArtifactScreen key={fullArtifact} threadId={threadId} id={fullArtifact} /></Suspense>}
+      {fullArtifact && <Suspense fallback={null}><ArtifactScreen key={fullArtifact} threadId={threadId} id={fullArtifact} panel={panel} switcher={<PanelSwitcher panel={panel} threadId={threadId} {...tabs} />} /></Suspense>}
       {/* A full screen artifact takes the room of the panel, which folds away but keeps its tabs running. */}
-      <SidePanel panel={fullArtifact ? { ...panel, open: false, expanded: false } : panel} threadId={threadId} progress={swipeProgress} onRename={renameTab} onCloseTab={closeTab} onPick={pickTab} hints={{ side: sideHint }}
-        tabLabel={(k) => kindOf(k) === "side" ? <SideTabLabel id={k.slice("side:".length)} /> : undefined} available={[...(canSide ? ["side" as const] : []), ...(local && features.git ? ["diff" as const] : []), ...(taskId && features.tasks ? ["plan" as const] : []), "artifacts" as const, ...(features.files ? ["files" as const] : []), "device" as const, ...(features.terminal ? ["terminal" as const] : []), "browser" as const]}
+      <SidePanel panel={fullArtifact ? { ...panel, open: false, expanded: false } : panel} threadId={threadId} progress={swipeProgress} onRename={renameTab} onCloseTab={closeTab} {...tabs}
         render={(k) => (kindOf(k) === "side" ? (panel.open ? <SideChat key={k} hostId={threadId} id={k.slice("side:".length)} onGone={() => panel.close(k)} /> : null) : k === "reference" ? <ReferencePreview project={thread?.project_id ?? null} key={reference?.key} file={reference} /> : k === "artifacts" ? (fullArtifact ? null : <Suspense fallback={null}><ArtifactsPanel threadId={threadId} projectId={thread?.project_id ?? null} panel={panel} /></Suspense>) : k === "diff" ? <Changes threadId={threadId} messages={thread?.messages} active={panel.open && panel.active === "diff"} /> : k === "files" ? <FilesPanel threadId={threadId} active={panel.open && panel.active === "files"} /> : k === "browser" ? (floatingBrowser ? <Button variant="ghost" onClick={dockBrowser}>Volver al panel</Button> : panel.open || window.doryDesktop?.browser ? browserView : null) : kindOf(k) === "terminal" ? <Suspense fallback={null}><TerminalPanel threadId={threadId} tab={k} id={panel.meta[k]?.terminal} active={panel.open && panel.active === k} onId={(id) => panel.setMeta(k, { terminal: id })} /></Suspense> : kindOf(k) === "device" ? (panel.open ? (panel.meta[k]?.floating
           ? <div className="grid h-full place-items-center p-6 text-center text-sm text-slate-500 dark:text-muted"><div className="space-y-2"><p>El dispositivo flota sobre el chat.</p><Button variant="ghost" onClick={() => panel.setMeta(k, { floating: false })}>Abrir en el panel lateral</Button></div></div>
           : deviceView(k)) : null) : taskId && <Suspense fallback={null}><PlanDoc key={taskId} taskId={taskId} thread={thread} /></Suspense>)} />

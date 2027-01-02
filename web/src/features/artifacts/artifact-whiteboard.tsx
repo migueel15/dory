@@ -13,7 +13,7 @@ import { WhiteboardFullComment,WhiteboardPill } from "./whiteboard-pill";
 const WhiteboardCanvas = lazy(() => import("./whiteboard-canvas"));
 
 // ArtifactWhiteboard shows one whiteboard artifact: its header and the editor.
-export function ArtifactWhiteboard({ a, lead, actions, more, top, threadId }: ArtifactViewProps & { a: Artifact }) {
+export function ArtifactWhiteboard({ a, lead, actions, end, more, top, threadId }: ArtifactViewProps & { a: Artifact }) {
   const qc = useQueryClient();
   const [dark] = useTheme();
   const pill = !top && !!threadId && !a.archived_at;
@@ -29,7 +29,7 @@ export function ArtifactWhiteboard({ a, lead, actions, more, top, threadId }: Ar
   };
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <ArtifactHeader a={a} lead={lead} actions={actions} more={more} top={top} state={syncLabel(state)}
+      <ArtifactHeader a={a} lead={lead} actions={actions} end={end} more={more} top={top} state={syncLabel(state)}
         tools={<span className="px-1.5 text-xs tabular-nums">v{a.revision}</span>} />
       <ErrorText error={error} />
       <div className="relative min-h-0 flex-1" data-artifact-id={a.id} data-artifact-title={a.title}>
