@@ -5,7 +5,7 @@ import type { Thread } from "../../api/client";
 import { qk } from "../../api/queries/keys";
 import { needsAttention, useThreadCaptain } from "../../api/queries/threads";
 import { Icon } from "../../components/icon";
-import { ErrorText, Notice } from "../../components/ui";
+import { ErrorText, focusRingInset, Notice } from "../../components/ui";
 import { ago } from "../board/card-layout";
 import { captainAttention, captainPullSource, groupCaptainCrew, sortCaptainPulls } from "./captain";
 import { DetailList, DetailSection } from "./detail-section";
@@ -18,7 +18,7 @@ const name = (t: Thread) => t.title || "Hilo sin título";
 function Row({ icon, title, detail, end, clamp = false, onClick }: { icon: ReactNode; title: string; detail?: string; end?: string; clamp?: boolean; onClick: () => void }) {
   return (
     <button type="button" onClick={onClick} title={detail ? `${title} · ${detail}` : title}
-      className="flex min-h-9 w-full items-center gap-2.5 rounded-lg px-1.5 py-1.5 text-left hover:bg-slate-100 max-sm:min-h-11 dark:hover:bg-raised">
+      className={`flex min-h-9 w-full items-center gap-2.5 rounded-lg px-1.5 py-1.5 text-left hover:bg-slate-100 max-sm:min-h-11 dark:hover:bg-raised ${focusRingInset}`}>
       <span className="grid size-4 shrink-0 place-items-center">{icon}</span>
       <span className="min-w-0 flex-1">
         <span className={`text-sm [overflow-wrap:anywhere] ${clamp ? "line-clamp-2 font-medium" : "block truncate"}`}>{title}</span>
@@ -38,7 +38,7 @@ export function CaptainInfo({ t, shown, onOpenThread }: { t: Thread; shown: bool
   if (!data) return <div className="px-4 py-2">{overview.error ? <ErrorText error={overview.error} /> : <Notice>Cargando la tripulación…</Notice>}</div>;
 
   const groups = groupCaptainCrew(data.crew, needsAttention);
-  const pulls = sortCaptainPulls(data.pulls.filter((pr) => pr.repo.includes("/")));
+  const pulls = sortCaptainPulls(data.pulls);
   const refresh = () => void qc.invalidateQueries({ queryKey: qk.threadCaptain(t.id) });
 
   const needing = (member: Thread) => {
@@ -57,7 +57,7 @@ export function CaptainInfo({ t, shown, onOpenThread }: { t: Thread; shown: bool
       <ErrorText error={overview.error} />
       {data.crew.length === 0 && pulls.length === 0 && <div className="px-4 py-2"><Notice>Este capitán no tiene hilos.</Notice></div>}
       {groups.needsYou.length > 0 && <DetailSection touch title="Te necesita" count={groups.needsYou.length} defaultOpen
-        icon={<Icon icon={WarningCircle} weight="fill" className="size-3.5 shrink-0 text-warning-text" />}>
+        icon={<Icon icon={WarningCircle} className="size-3.5 shrink-0 text-warning-text" />}>
         {groups.needsYou.map(needing)}
       </DetailSection>}
       {groups.working.length > 0 && <DetailSection touch title="En curso" count={groups.working.length} defaultOpen>
@@ -68,7 +68,7 @@ export function CaptainInfo({ t, shown, onOpenThread }: { t: Thread; shown: bool
       </DetailSection>}
       {pulls.length > 0 && <DetailSection touch title="Pull requests" count={pulls.length} defaultOpen>
         <DetailList touch items={pulls} limit={3} renderRow={(pr, visible) => (
-          <ThreadPull key={`${pr.repo}#${pr.number}/${pr.state}`} pr={pr} history={false} visible={visible} onActed={refresh}
+          <ThreadPull key={`${pr.repository_id ?? pr.repo}#${pr.number}/${pr.state}`} pr={pr} history={false} visible={visible} onActed={refresh}
             caption={captainPullSource(pr, data.crew, t.id)} />
         )} />
       </DetailSection>}

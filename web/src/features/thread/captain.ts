@@ -1,4 +1,5 @@
 import type { CaptainCrewError, CaptainCrewRequest, CardPull, Message, Thread } from "../../api/types.gen.js";
+import { ciFlags } from "../github/ci-state.js";
 
 export type CaptainCrewSummary = {
   total: number;
@@ -153,8 +154,9 @@ function pullRank(pr: CardPull): number {
   if (pr.state === "closed") return 6;
   if (pr.state === "draft") return 3;
   if (pr.state !== "open") return 4;
-  if (pr.mergeable === "CONFLICTING" || pr.review_decision === "CHANGES_REQUESTED" || !!pr.ci_failed) return 0;
-  if (pr.review_decision === "REVIEW_REQUIRED" || !!pr.ci_pending) return 2;
+  const ci = ciFlags(pr);
+  if (pr.mergeable === "CONFLICTING" || pr.review_decision === "CHANGES_REQUESTED" || ci.failed) return 0;
+  if (pr.review_decision === "REVIEW_REQUIRED" || ci.running) return 2;
   return 1;
 }
 
@@ -165,7 +167,11 @@ export function sortCaptainPulls(pulls: CardPull[]): CardPull[] {
 // captainPullSource names the crew threads a pull request comes from.
 export function captainPullSource(pr: CardPull, crew: Thread[], captainId: string): string {
   return (pr.thread_ids ?? [])
-    .map((id) => (id === captainId ? "Capitán" : crew.find((t) => t.id === id)?.title ?? ""))
+    .map((id) => {
+      if (id === captainId) return "Capitán";
+      const member = crew.find((t) => t.id === id);
+      return member ? member.title || "Hilo sin título" : "";
+    })
     .filter(Boolean)
     .join(", ");
 }

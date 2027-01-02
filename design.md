@@ -175,6 +175,7 @@ Todo lo que se abre desde un botón y flota (menús, selectores, avisos, detalle
 | `bare` | Cancelar y acciones discretas dentro de una fila |
 | `danger` | Abre una acción peligrosa |
 | `destructive` | La confirma dentro del diálogo |
+| `merge` | Solo «Mergear»: es el único botón verde |
 
 - Los botones de acción llevan **solo texto** o **solo icono** (`iconButton`). No pongas iconos junto al texto en botones de acción, y nunca a la derecha del texto.
 

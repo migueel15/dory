@@ -9,6 +9,7 @@ const sourceFiles = [
   "src/lib/connector-import.ts",
   "src/lib/connector-import.test.ts",
   "src/features/thread/thread-groups.test.ts",
+  "src/features/github/ci-state.ts",
   "src/features/thread/captain.ts",
   "src/features/thread/captain.test.ts",
   "src/features/thread/header-cards.ts",

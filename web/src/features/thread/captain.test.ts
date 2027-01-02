@@ -171,3 +171,10 @@ test("captainPullSource names the threads of a pull request", () => {
   const crew = [{ id: "a", title: "Backend" }];
   assert.equal(captainPullSource({ thread_ids: ["cap", "a", "gone"] }, crew, "cap"), "Capitán, Backend");
 });
+
+test("sortCaptainPulls reads the aggregate CI state without counts", () => {
+  const pr = (number, ci) => ({ repo: "o/r", number, state: "open", ci });
+  const sorted = sortCaptainPulls([pr(1, "PENDING"), pr(2, "SUCCESS"), pr(3, "FAILURE"), pr(4, "EXPECTED")]);
+  assert.deepEqual(sorted.map((x) => x.number), [3, 2, 4, 1]);
+  assert.equal(captainPullSource({ thread_ids: ["a"] }, [{ id: "a", title: "" }], "cap"), "Hilo sin título");
+});

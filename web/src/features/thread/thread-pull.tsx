@@ -1,5 +1,6 @@
-import { ArrowCounterClockwise, Check, CheckCircle, GitMerge, GitPullRequest, Warning } from "@phosphor-icons/react";
+import { ArrowCounterClockwise, CheckCircle, GitMerge, GitPullRequest, Warning } from "@phosphor-icons/react";
 import { Icon } from "../../components/icon";
+import { Button, focusRing, focusRingInset, iconButton } from "../../components/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
@@ -16,13 +17,9 @@ const actions = {
   reopen_pull: { label: "Reabrir", short: "Reabrir", Icon: ArrowCounterClockwise },
 };
 type Action = keyof typeof actions;
-const secondaryButton = "inline-flex h-6 min-w-6 shrink-0 items-center justify-center gap-1 rounded-md px-1 text-slate-500 transition-colors hover:bg-slate-200 hover:text-slate-900 disabled:opacity-40 dark:text-muted dark:hover:bg-white/10 dark:hover:text-white";
-const secondaryArmed = "inline-flex h-6 shrink-0 items-center gap-1 rounded-md bg-slate-200 px-2 text-xs font-medium text-slate-900 transition-colors hover:bg-slate-300 disabled:opacity-40 dark:bg-white/15 dark:text-white dark:hover:bg-white/25";
-const primaryBase = "inline-flex h-6 shrink-0 items-center gap-1 rounded-md px-2 text-xs font-medium transition-colors disabled:opacity-40";
-const primaryStyles: Record<"ready" | "merge", string> = {
-  ready: `${primaryBase} bg-success-subtle text-success-text ring-1 ring-inset ring-success-border hover:bg-success-subtle dark:hover:bg-success-subtle`,
-  merge: `${primaryBase} bg-success text-white shadow-xs hover:bg-success dark:text-white dark:hover:bg-success`,
-};
+// On phones the actions are as tall as a finger needs; with a mouse they fit the row.
+const actionButton = `sm:h-6 sm:px-2 sm:py-0 sm:text-xs ${focusRing}`;
+const actionIcon = `${iconButton} max-sm:size-11 sm:h-6 sm:min-w-6 ${focusRing}`;
 
 // caption says which thread a pull request comes from, in a list of several.
 export function ThreadPull({ pr, history, visible = true, caption, onActed }: { pr: CardPull; history: boolean; visible?: boolean; caption?: string; onActed?: () => void }) {
@@ -40,7 +37,8 @@ export function ThreadPull({ pr, history, visible = true, caption, onActed }: { 
     enabled: visible && !!route && !pr.title, staleTime: 60_000, retry: false,
   });
   const full = pr.title ? undefined : detail.data?.pull;
-  const title = pr.title || full?.title || pr.repo;
+  // Without a repository there is nowhere to send the actions or the link.
+  const title = pr.title || full?.title || pr.repo || "Repositorio desconocido";
   const state = pr.state === "unknown" && full ? (full.draft ? "draft" : full.state.toLowerCase()) : pr.state;
   const merged = state === "merged", closed = state === "closed", draft = state === "draft";
   const Glyph = merged ? GitMerge : closed ? GitPullRequestClosed : draft ? GitPullRequestDraft : GitPullRequest;
@@ -90,12 +88,14 @@ export function ThreadPull({ pr, history, visible = true, caption, onActed }: { 
     }
   };
   const heading = <><Icon icon={Glyph} aria-label={status} className={`mt-0.5 size-4 shrink-0 ${glyphTone}`} />
-    <span className="line-clamp-2 min-w-0 break-words text-sm font-medium leading-5">{title}</span></>;
-  const link = "flex items-start gap-2.5";
-  return <div className="rounded-lg px-1.5 py-1.5 transition-colors hover:bg-slate-100 dark:hover:bg-raised">
-    {route ? <Link to="/github/$owner/$repo/$kind/$number" params={route} title={title}
-      className={`${link} hover:underline`}>{heading}</Link> : <div className={link}>{heading}</div>}
-    {caption && <p className="ml-[1.625rem] truncate text-xs text-slate-500 dark:text-muted" title={caption}>{caption}</p>}
+    <span className="min-w-0">
+      <span className="line-clamp-2 break-words text-sm font-medium leading-5">{title}</span>
+      {caption && <span className="block truncate text-xs text-slate-500 dark:text-muted">{caption}</span>}
+    </span></>;
+  const link = `flex items-start gap-2.5 rounded-md ${caption ? "max-sm:min-h-11" : ""}`;
+  return <div className="rounded-lg px-1.5 py-1.5 hover:bg-slate-100 dark:hover:bg-raised">
+    {route ? <Link to="/github/$owner/$repo/$kind/$number" params={route} title={caption ? `${title} · ${caption}` : title}
+      className={`${link} hover:underline ${focusRingInset}`}>{heading}</Link> : <div className={link}>{heading}</div>}
     <div className="ml-[1.625rem] flex min-h-6 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 dark:text-muted">
       <span className="tabular-nums" title={`${pr.repo} · ${status}`}>#{pr.number}</span>
       {warning && <span title={warning}><Icon icon={Warning} aria-label={warning} className="size-3.5 text-warning-text" /></span>}
@@ -104,22 +104,17 @@ export function ThreadPull({ pr, history, visible = true, caption, onActed }: { 
       <div className="ml-auto flex items-center gap-1">
         {secondary.map(type => {
           const { Icon: ActionIcon, label } = actions[type];
-          const isArmed = armed === type;
-          return <button key={type} type="button" title={isArmed ? `Pulsa otra vez para ${label.toLowerCase()}` : label}
-            aria-label={isArmed ? `Confirmar ${label.toLowerCase()} #${pr.number}` : `${label} #${pr.number}`} disabled={act.isPending}
-            className={isArmed ? secondaryArmed : secondaryButton} onClick={() => trigger(type)}>
-            {isArmed ? <><Icon icon={Check} className="size-3.5" />Confirmar</> : <Icon icon={ActionIcon} className="size-3.5" />}
-          </button>;
+          const name = armed === type ? `Confirmar ${label.toLowerCase()} #${pr.number}` : `${label} #${pr.number}`;
+          const title = armed === type ? `Pulsa otra vez para ${label.toLowerCase()}` : label;
+          return armed === type
+            ? <Button key={type} variant="ghost" title={title} aria-label={name} disabled={act.isPending} className={actionButton} onClick={() => trigger(type)}>Confirmar</Button>
+            : <button key={type} type="button" title={title} aria-label={name} disabled={act.isPending} className={actionIcon} onClick={() => trigger(type)}><Icon icon={ActionIcon} className="size-3.5" /></button>;
         })}
-        {primary && (() => {
-          const { Icon: ActionIcon, label, short } = actions[primary];
-          const isArmed = armed === primary;
-          return <button type="button" title={isArmed ? `Pulsa otra vez para ${label.toLowerCase()}` : label}
-            aria-label={isArmed ? `Confirmar ${label.toLowerCase()} #${pr.number}` : `${label} #${pr.number}`} disabled={act.isPending}
-            className={primaryStyles[primary]} onClick={() => trigger(primary)}>
-            {isArmed ? <><Icon icon={Check} className="size-3.5" />Confirmar</> : <><Icon icon={ActionIcon} className="size-3.5" />{short}</>}
-          </button>;
-        })()}
+        {primary && <Button variant={primary === "merge" ? "merge" : "ghost"} disabled={act.isPending} className={actionButton} onClick={() => trigger(primary)}
+          title={armed === primary ? `Pulsa otra vez para ${actions[primary].label.toLowerCase()}` : actions[primary].label}
+          aria-label={armed === primary ? `Confirmar ${actions[primary].label.toLowerCase()} #${pr.number}` : `${actions[primary].label} #${pr.number}`}>
+          {armed === primary ? "Confirmar" : actions[primary].short}
+        </Button>}
       </div>
     </div>
     {act.error && <p role="alert" className="ml-[1.625rem] break-words text-xs text-danger-text">{act.error.message}</p>}
