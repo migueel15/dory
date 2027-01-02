@@ -54,7 +54,7 @@ func (s *Server) getCaptainOverview(w http.ResponseWriter, r *http.Request) {
 		if member.NodeID != s.Node.ID || member.ArchivedAt != nil {
 			continue
 		}
-		reqs, err := s.Runtime.Requests(r.Context(), member.ID)
+		reqs, err := s.Runtime.PendingRequests(r.Context(), member.ID)
 		if err != nil {
 			continue
 		}
@@ -63,17 +63,6 @@ func (s *Server) getCaptainOverview(w http.ResponseWriter, r *http.Request) {
 				ThreadID:    member.ID,
 				ThreadTitle: member.Title,
 				Request:     req,
-			})
-		}
-		questions, err := s.Runtime.PendingQuestions(r.Context(), member.ID)
-		if err != nil {
-			continue
-		}
-		for _, question := range questions {
-			requests = append(requests, CaptainCrewRequest{
-				ThreadID:    member.ID,
-				ThreadTitle: member.Title,
-				Request:     question,
 			})
 		}
 	}

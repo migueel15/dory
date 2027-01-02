@@ -223,6 +223,32 @@ func (r ThreadPullStore) ListByThread(ctx context.Context, threadID string) ([]T
 	return r.ListAll(ctx, Filter{Fields: map[string]any{"thread_id": threadID}})
 }
 
+// RepositoriesByIDs reads the requested repositories in one bounded query.
+func (s *Store) RepositoriesByIDs(ctx context.Context, ids []string) (map[string]Repository, error) {
+	out := map[string]Repository{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	arg, err := json.Marshal(ids)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.readDB().QueryContext(ctx, `SELECT id, project_id, remote_url, default_branch, created_at, updated_at, archived_at
+		FROM repositories WHERE id IN (SELECT value FROM json_each(?))`, string(arg))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var r Repository
+		if err := rows.Scan(&r.ID, &r.ProjectID, &r.RemoteURL, &r.DefaultBranch, &r.CreatedAt, &r.UpdatedAt, &r.ArchivedAt); err != nil {
+			return nil, err
+		}
+		out[r.ID] = r
+	}
+	return out, rows.Err()
+}
+
 // ListForThreads returns all active thread_pull rows linked to any of the
 // given threads, including links of archived threads. It reads only those
 // links so polling endpoints do not scan the whole board.

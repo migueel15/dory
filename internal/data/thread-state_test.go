@@ -49,14 +49,23 @@ func TestThreadErrors(t *testing.T) {
 	s := open(t)
 	failed := createFixture(t, s.Threads(), Thread{NodeID: s.log.Node(), Provider: "codex", Title: "Failed"})
 	working := createFixture(t, s.Threads(), Thread{NodeID: s.log.Node(), Provider: "codex", Title: "Working"})
+	stale := createFixture(t, s.Threads(), Thread{NodeID: s.log.Node(), Provider: "codex", Title: "Stale"})
+	blank := createFixture(t, s.Threads(), Thread{NodeID: s.log.Node(), Provider: "codex", Title: "Blank"})
 	if err := s.SetThreadState(ctx, failed.ID, "error", "el agente se detuvo"); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.SetThreadState(ctx, working.ID, "working", ""); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := s.db.ExecContext(ctx, `INSERT INTO thread_state(thread_id, node_id, status, error, updated_at) VALUES (?, 'old-node', 'error', 'error antiguo', ?)`,
+		stale.ID, time.Now().UTC().Format(time.RFC3339Nano)); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetThreadState(ctx, blank.ID, "error", " \t\n "); err != nil {
+		t.Fatal(err)
+	}
 
-	got, err := s.ThreadErrors(ctx, []string{failed.ID, working.ID, "missing"})
+	got, err := s.ThreadErrors(ctx, []string{failed.ID, working.ID, stale.ID, blank.ID, "missing"})
 	if err != nil {
 		t.Fatal(err)
 	}

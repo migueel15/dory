@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -52,6 +53,40 @@ func (a *Tasks) cachedPulls(ctx context.Context) (map[pullKey]cachedPull, error)
 	if err != nil {
 		return nil, err
 	}
+	return scanCachedPulls(rows)
+}
+
+func (a *Tasks) cachedPullsFor(ctx context.Context, keys []pullKey) (map[pullKey]cachedPull, error) {
+	if len(keys) == 0 {
+		return map[pullKey]cachedPull{}, nil
+	}
+	wanted := make([][2]string, 0, len(keys))
+	seen := map[pullKey]bool{}
+	for _, k := range keys {
+		if seen[k] {
+			continue
+		}
+		seen[k] = true
+		wanted = append(wanted, [2]string{k.repo, k.ref})
+	}
+	arg, err := json.Marshal(wanted)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := a.Store.LocalDB().QueryContext(ctx, `SELECT repo, ref, COALESCE(number, 0), state, data, updated_at, finished_at, head_ref
+		FROM task_pulls
+		WHERE EXISTS (
+			SELECT 1 FROM json_each(?) AS wanted
+			WHERE task_pulls.repo = json_extract(wanted.value, '$[0]')
+			AND task_pulls.ref = json_extract(wanted.value, '$[1]')
+		)`, string(arg))
+	if err != nil {
+		return nil, err
+	}
+	return scanCachedPulls(rows)
+}
+
+func scanCachedPulls(rows *sql.Rows) (map[pullKey]cachedPull, error) {
 	defer rows.Close()
 	out := map[pullKey]cachedPull{}
 	for rows.Next() {
@@ -61,10 +96,11 @@ func (a *Tasks) cachedPulls(ctx context.Context) (map[pullKey]cachedPull, error)
 		if err := rows.Scan(&k.repo, &k.ref, &p.number, &p.state, &p.raw, &at, &p.finished, &p.head); err != nil {
 			return nil, err
 		}
-		p.at, err = time.Parse(time.RFC3339Nano, at)
+		parsed, err := time.Parse(time.RFC3339Nano, at)
 		if err != nil {
 			return nil, err
 		}
+		p.at = parsed
 		out[k] = p
 	}
 	return out, rows.Err()
@@ -82,11 +118,35 @@ func (a *Tasks) ThreadPulls(ctx context.Context, threadIDs []string) ([]CardPull
 	if len(links) == 0 {
 		return out, nil
 	}
-	names, err := a.repositoryNames(ctx)
+	repoIDs := make([]string, 0, len(links))
+	seenRepo := map[string]bool{}
+	for _, tp := range links {
+		if !seenRepo[tp.RepositoryID] {
+			seenRepo[tp.RepositoryID] = true
+			repoIDs = append(repoIDs, tp.RepositoryID)
+		}
+	}
+	names, err := a.repositoryNamesFor(ctx, repoIDs)
 	if err != nil {
 		return nil, err
 	}
-	pulls, err := a.cachedPulls(ctx)
+	type resolvedLink struct {
+		tp   data.ThreadPull
+		repo string
+		key  pullKey
+	}
+	resolved := make([]resolvedLink, 0, len(links))
+	keys := make([]pullKey, 0, len(links))
+	for _, tp := range links {
+		rName := names[tp.RepositoryID]
+		if rName == "" {
+			rName = tp.RepositoryID
+		}
+		key := pullNumberKey(rName, tp.Number)
+		resolved = append(resolved, resolvedLink{tp: tp, repo: rName, key: key})
+		keys = append(keys, key)
+	}
+	pulls, err := a.cachedPullsFor(ctx, keys)
 	if err != nil {
 		return nil, err
 	}
@@ -95,12 +155,9 @@ func (a *Tasks) ThreadPulls(ctx context.Context, threadIDs []string) ([]CardPull
 		number int
 	}
 	index := map[prKey]int{}
-	for _, tp := range links {
-		rName := names[tp.RepositoryID]
-		if rName == "" {
-			rName = tp.RepositoryID
-		}
-		k := prKey{repo: pullNumberKey(rName, tp.Number).repo, number: int(tp.Number)}
+	for _, link := range resolved {
+		tp, rName, key := link.tp, link.repo, link.key
+		k := prKey{repo: key.repo, number: int(tp.Number)}
 		if idx, ok := index[k]; ok {
 			if !slices.Contains(out[idx].ThreadIDs, tp.ThreadID) {
 				out[idx].ThreadIDs = append(out[idx].ThreadIDs, tp.ThreadID)
@@ -114,12 +171,24 @@ func (a *Tasks) ThreadPulls(ctx context.Context, threadIDs []string) ([]CardPull
 			State:        "unknown",
 			ThreadIDs:    []string{tp.ThreadID},
 		}
-		if p, ok := pulls[pullNumberKey(rName, tp.Number)]; ok {
+		if p, ok := pulls[key]; ok {
 			applyCachedPull(&cp, p)
 		}
 		index[k] = len(out)
 		out = append(out, cp)
 	}
+	slices.SortStableFunc(out, func(x, y CardPull) int {
+		if c := strings.Compare(strings.ToLower(x.Repo), strings.ToLower(y.Repo)); c != 0 {
+			return c
+		}
+		if x.Number != y.Number {
+			if x.Number < y.Number {
+				return -1
+			}
+			return 1
+		}
+		return strings.Compare(x.RepositoryID, y.RepositoryID)
+	})
 	return out, nil
 }
 

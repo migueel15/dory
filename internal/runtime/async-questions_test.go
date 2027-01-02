@@ -3,7 +3,9 @@ package runtime
 import (
 	"context"
 	"errors"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/migueel15/dory/internal/data"
 	"github.com/migueel15/dory/internal/harness"
@@ -364,7 +366,7 @@ func TestCancelAsyncQuestionAndPendingCount(t *testing.T) {
 	if notifiedThread != thread || notifiedQuestion != q2 {
 		t.Fatalf("expected OnQuestionAsked(%s, %s), got (%s, %s)", thread, q2, notifiedThread, notifiedQuestion)
 	}
-	pending, err := m.PendingQuestions(ctx, thread)
+	pending, err := m.PendingRequests(ctx, thread)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -377,7 +379,7 @@ func TestCancelAsyncQuestionAndPendingCount(t *testing.T) {
 	if _, err := m.db.ExecContext(ctx, `UPDATE thread_questions SET state = ? WHERE id = ?`, questionFailed, q2); err != nil {
 		t.Fatal(err)
 	}
-	pending, err = m.PendingQuestions(ctx, thread)
+	pending, err = m.PendingRequests(ctx, thread)
 	if err != nil || len(pending) != 2 {
 		t.Fatalf("failed question should stay pending: %+v %v", pending, err)
 	}
@@ -413,4 +415,149 @@ func TestCancelAsyncQuestionAndPendingCount(t *testing.T) {
 	}
 	h.release <- struct{}{}
 	wait(t, store, thread, "idle")
+}
+
+func TestPendingRequestsCombinesBlockingAndAsync(t *testing.T) {
+	ctx := context.Background()
+	m, _ := manager(t)
+	th, err := registerTestThread(ctx, m, data.Thread{Provider: "replay"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const ts = "2027-01-01T00:00:00Z"
+	if _, err := m.db.ExecContext(ctx, `INSERT INTO thread_requests(id, thread_id, kind, message_id, questions, created_at) VALUES ('req-1', ?, 'question', 'm-1', ?, ?)`,
+		th.ID, `[{"question":"¿Confirmas?"}]`, ts); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.db.ExecContext(ctx, `INSERT INTO thread_questions(id, thread_id, message_id, source, questions, state, created_at, updated_at) VALUES ('ask-1', ?, 'm-2', 'mcp', ?, 'open', ?, ?)`,
+		th.ID, `[{"question":"¿Formato?"}]`, "2027-01-01T00:00:01Z", "2027-01-01T00:00:01Z"); err != nil {
+		t.Fatal(err)
+	}
+	reqs, err := m.PendingRequests(ctx, th.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(reqs) != 2 || reqs[0].ID != "req-1" || reqs[0].Questions[0].Question != "¿Confirmas?" ||
+		reqs[1].ID != "ask-1" || reqs[1].Kind != "question" || reqs[1].Questions[0].Question != "¿Formato?" {
+		t.Fatalf("unexpected combined requests: %+v", reqs)
+	}
+
+	// The same question converted from blocking to async before the read is
+	// returned once, not twice.
+	tx, err := m.db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM thread_requests WHERE id = 'req-1'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM thread_questions WHERE id = 'ask-1'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO thread_requests(id, thread_id, kind, message_id, questions, created_at) VALUES ('req-2', ?, 'question', 'm-3', ?, ?)`,
+		th.ID, `[{"question":"¿Convertida?"}]`, ts); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	tx, err = m.db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM thread_requests WHERE id = 'req-2'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO thread_questions(id, thread_id, message_id, source, questions, state, created_at, updated_at) VALUES ('ask-2', ?, 'm-3', 'mcp', ?, 'open', ?, ?)`,
+		th.ID, `[{"question":"¿Convertida?"}]`, ts, ts); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	reqs, err = m.PendingRequests(ctx, th.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(reqs) != 1 || reqs[0].ID != "ask-2" || reqs[0].Questions[0].Question != "¿Convertida?" {
+		t.Fatalf("converted question duplicated: %+v", reqs)
+	}
+}
+
+func TestPendingRequestsConversionSnapshot(t *testing.T) {
+	ctx := context.Background()
+	m, _ := manager(t)
+	th, err := registerTestThread(ctx, m, data.Thread{Provider: "replay"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const ts = "2027-01-01T00:00:00Z"
+	const question = `[{"question":"¿Compartida?"}]`
+	if _, err := m.db.ExecContext(ctx, `INSERT INTO thread_requests(id, thread_id, kind, message_id, questions, created_at) VALUES ('req-live', ?, 'question', '', ?, ?)`,
+		th.ID, question, ts); err != nil {
+		t.Fatal(err)
+	}
+	stop := make(chan struct{})
+	errs := make(chan error, 1)
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		async := false
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+			}
+			tx, err := m.db.BeginTx(ctx, nil)
+			if err != nil {
+				errs <- err
+				return
+			}
+			_, err1 := tx.ExecContext(ctx, `DELETE FROM thread_requests WHERE thread_id = ?`, th.ID)
+			_, err2 := tx.ExecContext(ctx, `DELETE FROM thread_questions WHERE thread_id = ?`, th.ID)
+			var err3 error
+			if async {
+				_, err3 = tx.ExecContext(ctx, `INSERT INTO thread_questions(id, thread_id, message_id, source, questions, state, created_at, updated_at) VALUES ('ask-live', ?, 'ask-live', 'mcp', ?, 'open', ?, ?)`,
+					th.ID, question, ts, ts)
+			} else {
+				_, err3 = tx.ExecContext(ctx, `INSERT INTO thread_requests(id, thread_id, kind, message_id, questions, created_at) VALUES ('req-live', ?, 'question', '', ?, ?)`,
+					th.ID, question, ts)
+			}
+			if err1 != nil || err2 != nil || err3 != nil {
+				_ = tx.Rollback()
+				if err := errors.Join(err1, err2, err3); err != nil {
+					errs <- err
+				}
+				return
+			}
+			if err := tx.Commit(); err != nil {
+				errs <- err
+				return
+			}
+			async = !async
+		}
+	}()
+	for range 50 {
+		reqs, err := m.PendingRequests(ctx, th.ID)
+		if err != nil {
+			close(stop)
+			wg.Wait()
+			t.Fatal(err)
+		}
+		if len(reqs) != 1 || len(reqs[0].Questions) != 1 || reqs[0].Questions[0].Question != "¿Compartida?" {
+			close(stop)
+			wg.Wait()
+			t.Fatalf("expected one consistent request, got %+v", reqs)
+		}
+		time.Sleep(time.Millisecond)
+	}
+	close(stop)
+	wg.Wait()
+	select {
+	case err := <-errs:
+		t.Fatal(err)
+	default:
+	}
 }

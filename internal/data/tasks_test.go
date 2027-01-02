@@ -173,3 +173,25 @@ func TestThreadPullsListForThreadsIncludesArchivedThreads(t *testing.T) {
 		t.Fatalf("unexpected links: %+v", links)
 	}
 }
+
+func TestRepositoriesByIDs(t *testing.T) {
+	store := open(t)
+	ctx := t.Context()
+
+	proj := createFixture(t, store.Projects(), Project{Slug: "demo", Name: "Demo"})
+	first := createFixture(t, store.Repositories(), Repository{ProjectID: proj.ID, RemoteURL: "https://github.com/o/r.git"})
+	second := createFixture(t, store.Repositories(), Repository{ProjectID: proj.ID, RemoteURL: "https://github.com/other/r2.git"})
+	got, err := store.RepositoriesByIDs(ctx, []string{first.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[first.ID].RemoteURL != first.RemoteURL {
+		t.Fatalf("unexpected repositories: %+v", got)
+	}
+	if _, ok := got[second.ID]; ok {
+		t.Fatal("unselected repository was returned")
+	}
+	if empty, err := store.RepositoriesByIDs(ctx, nil); err != nil || len(empty) != 0 {
+		t.Fatalf("empty lookup: %+v %v", empty, err)
+	}
+}

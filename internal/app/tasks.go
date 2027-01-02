@@ -135,6 +135,18 @@ func (a *Tasks) repositoryNames(ctx context.Context) (map[string]string, error) 
 	return names, nil
 }
 
+func (a *Tasks) repositoryNamesFor(ctx context.Context, ids []string) (map[string]string, error) {
+	repos, err := a.Store.RepositoriesByIDs(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	names := make(map[string]string, len(repos))
+	for id, r := range repos {
+		names[id], _ = github.ParseRemote(r.RemoteURL)
+	}
+	return names, nil
+}
+
 func taskRepo(t data.Task, names map[string]string) string {
 	if t.RepositoryID != nil {
 		return names[*t.RepositoryID]
