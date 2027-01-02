@@ -34,15 +34,46 @@ const { formatPairCode, applyPairCodeEdit } = window.DoryPairCode;
 
 function bindPairCodeInput(input) {
   if (!input) return;
-  input.dataset.prevPairCode = input.value;
-  input.addEventListener("beforeinput", () => {
-    input.dataset.prevPairCode = input.value;
+  let composing = false;
+  const remember = (value, start, end, inputType) => {
+    input.dataset.prevPairCode = value;
+    input.dataset.prevStart = String(start);
+    input.dataset.prevEnd = String(end);
+    input.dataset.prevInputType = inputType;
+  };
+  const current = () => {
+    const length = input.value.length;
+    return [input.selectionStart ?? length, input.selectionEnd ?? length];
+  };
+  remember(input.value, ...current(), "");
+  input.addEventListener("beforeinput", (event) => {
+    const [start, end] = current();
+    remember(input.value, start, end, event.inputType || "");
   });
-  input.addEventListener("input", () => {
-    const prev = input.dataset.prevPairCode ?? "";
-    const next = applyPairCodeEdit(prev, input.value, input.selectionStart ?? input.value.length);
+  input.addEventListener("compositionstart", () => {
+    composing = true;
+  });
+  input.addEventListener("compositionend", () => {
+    composing = false;
+    const caret = input.selectionStart ?? input.value.length;
+    const next = applyPairCodeEdit(input.value, input.value, caret, { inputType: "insertCompositionText" });
     input.value = next.value;
-    input.dataset.prevPairCode = next.value;
+    remember(next.value, next.caret, next.caret, "");
+    if (document.activeElement === input) input.setSelectionRange(next.caret, next.caret);
+  });
+  input.addEventListener("input", (event) => {
+    if (composing || event.isComposing) return;
+    const prev = input.dataset.prevPairCode ?? "";
+    const start = Number(input.dataset.prevStart ?? input.value.length);
+    const end = Number(input.dataset.prevEnd ?? input.value.length);
+    const caret = input.selectionStart ?? input.value.length;
+    const next = applyPairCodeEdit(prev, input.value, caret, {
+      inputType: event.inputType || input.dataset.prevInputType || "",
+      selectionStart: start,
+      selectionEnd: end,
+    });
+    input.value = next.value;
+    remember(next.value, next.caret, next.caret, "");
     if (document.activeElement === input) input.setSelectionRange(next.caret, next.caret);
   });
 }

@@ -274,13 +274,14 @@ function withPairCodeCaret(raw, caret) {
   return { value, caret: Math.min(next, value.length) };
 }
 
-export function applyPairCodeEdit(prev, raw, caret) {
+export function applyPairCodeEdit(prev, raw, caret, options) {
   const next = withPairCodeCaret(raw, caret);
-  if (next.value !== prev || prev.length !== raw.length + 1) return next;
-  for (let i = 1; i < prev.length; i++) {
-    if (prev[i] !== "-" || prev.slice(0, i) + prev.slice(i + 1) !== raw) continue;
-    const edited = prev.slice(0, i - 1) + prev.slice(i);
-    return withPairCodeCaret(edited, i - 1);
-  }
-  return next;
+  const { inputType, selectionStart, selectionEnd } = options || {};
+  if (inputType !== "deleteContentBackward" || selectionStart === undefined || selectionEnd === undefined) return next;
+  if (selectionStart !== selectionEnd) return next;
+  const start = selectionStart;
+  if (start <= 0 || prev[start - 1] !== "-") return next;
+  if (prev.slice(0, start - 1) + prev.slice(start) !== raw) return next;
+  const edited = prev.slice(0, start - 2) + prev.slice(start - 1);
+  return withPairCodeCaret(edited, start - 2);
 }

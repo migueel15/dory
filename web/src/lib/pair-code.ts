@@ -2,6 +2,11 @@
 // digit, formats pasted codes and deletes across the hyphen on backspace.
 
 export type PairCodeEdit = { value: string; caret: number };
+export type PairCodeEditOptions = {
+  inputType?: string;
+  selectionStart?: number;
+  selectionEnd?: number;
+};
 
 export function formatPairCode(raw: string): string {
   const digits = raw.replace(/\D/g, "").slice(0, 8);
@@ -19,16 +24,22 @@ function withCaret(raw: string, caret: number): PairCodeEdit {
   return { value, caret: Math.min(next, value.length) };
 }
 
-// applyPairCodeEdit formats raw after a browser edit. When the edit only removed
-// a hyphen that the mask would add back, it deletes the preceding digit instead
-// so backspace does not get stuck on the separator.
-export function applyPairCodeEdit(prev: string, raw: string, caret: number): PairCodeEdit {
+// applyPairCodeEdit formats raw after a browser edit. Only a collapsed
+// Backspace right after a hyphen deletes the preceding digit, so the separator
+// never sticks while paste, cut or forward delete keep every digit.
+export function applyPairCodeEdit(
+  prev: string,
+  raw: string,
+  caret: number,
+  options: PairCodeEditOptions = {},
+): PairCodeEdit {
   const next = withCaret(raw, caret);
-  if (next.value !== prev || prev.length !== raw.length + 1) return next;
-  for (let i = 1; i < prev.length; i++) {
-    if (prev[i] !== "-" || prev.slice(0, i) + prev.slice(i + 1) !== raw) continue;
-    const edited = prev.slice(0, i - 1) + prev.slice(i);
-    return withCaret(edited, i - 1);
-  }
-  return next;
+  const { inputType, selectionStart, selectionEnd } = options;
+  if (inputType !== "deleteContentBackward" || selectionStart === undefined || selectionEnd === undefined) return next;
+  if (selectionStart !== selectionEnd) return next;
+  const start = selectionStart;
+  if (start <= 0 || prev[start - 1] !== "-") return next;
+  if (prev.slice(0, start - 1) + prev.slice(start) !== raw) return next;
+  const edited = prev.slice(0, start - 2) + prev.slice(start - 1);
+  return withCaret(edited, start - 2);
 }
