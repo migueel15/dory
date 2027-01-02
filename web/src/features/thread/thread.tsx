@@ -47,6 +47,7 @@ import { type Suggestion } from "../github/diff-parts";
 import { Diff } from "../github/github-diff";
 import { BrowserPanel } from "./browser-panel";
 import { ReferencePreview } from "./reference-preview";
+import { takeReference,type FileReference } from "./open-reference";
 import { RefOpeners } from "./ref-openers";
 import { FilesPanel } from "../files/files-panel";
 import { terminalApi } from "../../lib/terminal/client";
@@ -96,14 +97,19 @@ function ThreadContent({ threadId }: { threadId: string }) {
   const chatCovered = useSettled(fullArtifact, PANEL_MOVE_MS) && fullArtifact;
   const artifactFace = useArtifactTabs(threadId, panel.tabs);
   // The agent opens or closes a device tab; the user watches what it does.
-  const [reference, setReference] = useState<{ path: string; thread: string; sourceThread?: string; key: string }>();
+  const [reference, setReference] = useState<FileReference & { key: string }>();
   const latest = useRef(panel);
   latest.current = panel;
-  useEffect(() => events.referenceOpened.on((file) => {
-    if (file.thread !== threadId) return;
-    setReference({ ...file, key: uuid() });
-    latest.current.show("reference", { name: file.path.split("/").pop() }, true);
-  }), [threadId]);
+  useEffect(() => {
+    const open = () => {
+      const file = takeReference(threadId);
+      if (!file) return;
+      setReference({ ...file, key: uuid() });
+      latest.current.show("reference", { name: file.path.split("/").pop() }, true);
+    };
+    open();
+    return events.referenceOpened.on(open);
+  }, [threadId]);
   useEffect(() => {
     return events.deviceChanged.on((d) => {
       if (d.thread !== threadId) return;
@@ -221,7 +227,7 @@ function ThreadContent({ threadId }: { threadId: string }) {
         {!chatCovered && <ThreadChat threadId={threadId} underHeader />}
       </div>
       <SidePanel panel={panel} threadId={threadId} progress={swipeProgress} onRename={renameTab} {...tabs}
-        render={(k) => (kindOf(k) === "side" ? (panel.open ? <SideChat key={k} hostId={threadId} id={k.slice("side:".length)} onGone={() => panel.close(k)} /> : null) : k === "reference" ? <ReferencePreview project={thread?.project_id ?? null} key={reference?.key} file={reference} /> : kindOf(k) === "artifacts" ? <Suspense fallback={null}><ArtifactsPanel key={k} tab={k} threadId={threadId} projectId={thread?.project_id ?? null} panel={panel} /></Suspense> : k === "diff" ? <Changes threadId={threadId} messages={thread?.messages} active={panel.open && panel.shown === "diff"} /> : k === "files" ? <FilesPanel threadId={threadId} active={panel.open && panel.shown === "files"} /> : k === "browser" ? (floatingBrowser ? <Button variant="ghost" onClick={dockBrowser}>Volver al panel</Button> : panel.open || window.doryDesktop?.browser ? browserView : null) : kindOf(k) === "terminal" ? <Suspense fallback={null}><TerminalPanel threadId={threadId} tab={k} id={panel.meta[k]?.terminal} active={panel.open && panel.shown === k} onId={(id) => panel.setMeta(k, { terminal: id })} /></Suspense> : kindOf(k) === "device" ? (panel.open ? (panel.meta[k]?.floating
+        render={(k) => (kindOf(k) === "side" ? (panel.open ? <SideChat key={k} hostId={threadId} id={k.slice("side:".length)} onGone={() => panel.close(k)} /> : null) : k === "reference" ? <ReferencePreview project={thread?.project_id ?? null} key={reference?.key} file={reference} onSaved={() => panel.close(k)} /> : kindOf(k) === "artifacts" ? <Suspense fallback={null}><ArtifactsPanel key={k} tab={k} threadId={threadId} projectId={thread?.project_id ?? null} panel={panel} /></Suspense> : k === "diff" ? <Changes threadId={threadId} messages={thread?.messages} active={panel.open && panel.shown === "diff"} /> : k === "files" ? <FilesPanel threadId={threadId} active={panel.open && panel.shown === "files"} /> : k === "browser" ? (floatingBrowser ? <Button variant="ghost" onClick={dockBrowser}>Volver al panel</Button> : panel.open || window.doryDesktop?.browser ? browserView : null) : kindOf(k) === "terminal" ? <Suspense fallback={null}><TerminalPanel threadId={threadId} tab={k} id={panel.meta[k]?.terminal} active={panel.open && panel.shown === k} onId={(id) => panel.setMeta(k, { terminal: id })} /></Suspense> : kindOf(k) === "device" ? (panel.open ? (panel.meta[k]?.floating
           ? <div className="grid h-full place-items-center p-6 text-center text-sm text-slate-500 dark:text-muted"><div className="space-y-2"><p>El dispositivo flota sobre el chat.</p><Button variant="ghost" onClick={() => panel.setMeta(k, { floating: false })}>Abrir en el panel lateral</Button></div></div>
           : deviceView(k)) : null) : taskId && <Suspense fallback={null}><PlanDoc key={taskId} taskId={taskId} thread={thread} /></Suspense>)} />
       {floatingBrowser && <FloatingBrowser key={threadId} id={`${threadId}:browser`}>{browserView}</FloatingBrowser>}

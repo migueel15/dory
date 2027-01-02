@@ -19,7 +19,7 @@ import {
 import { useAnchor } from "../../lib/anchor";
 import { Icon } from "../../components/icon";
 import type { PDFDocumentProxy } from "pdfjs-dist";
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, type Artifact } from "../../api/client";
 import { ErrorText, iconButton, popupRow } from "../../components/ui";
 import { ZoneCommentLayer } from "../../components/zone-comment";
@@ -41,6 +41,9 @@ export type ArtifactPdfProps = ArtifactViewProps & {
   a?: Artifact;
   initialPage?: number;
   onPageChange?: (page: number, visiblePages: number[]) => void;
+  // A file shown without being an artifact: its own header, and no extracted text.
+  file?: Blob;
+  header?: ReactNode;
 };
 
 const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
@@ -71,6 +74,8 @@ export function ArtifactPdf({
   top,
   initialPage = 1,
   onPageChange,
+  file,
+  header,
 }: ArtifactPdfProps) {
   const folded = useFoldedTools(top);
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null);
@@ -241,7 +246,7 @@ export function ArtifactPdf({
 
     (async () => {
       try {
-        const res = await fetch(api.artifacts.pdfUrl(id), { credentials: "include" });
+        const res = file ? new Response(file) : await fetch(api.artifacts.pdfUrl(id), { credentials: "include" });
         if (res.status === 404) {
           if (!cancelled) {
             setOffline(true);
@@ -273,7 +278,7 @@ export function ArtifactPdf({
       cancelled = true;
       if (loaded) void (loaded as { destroy?: () => Promise<void> }).destroy?.();
     };
-  }, [id]);
+  }, [id, file]);
 
   // Jump to a specific 1-based page
   const goToPage = useCallback((target: number) => {
@@ -456,14 +461,14 @@ export function ArtifactPdf({
 
   return (
     <div className="relative flex h-full min-h-0 flex-col bg-slate-50 dark:bg-canvas">
-      <ArtifactHeader a={a} lead={lead} actions={actions} titled={titled} top={top}
+      {header ?? <ArtifactHeader a={a} lead={lead} actions={actions} titled={titled} top={top}
         more={folded ? [
           { label: showSearch ? "Cerrar búsqueda" : "Buscar en el PDF", icon: <Icon icon={MagnifyingGlass} className="size-4" />, run: () => setShowSearch(!showSearch) },
           { label: showThumbs ? "Ocultar miniaturas" : "Ver miniaturas", icon: <Icon icon={SidebarSimple} className="size-4" />, run: () => setShowThumbs(!showThumbs) },
           { label: showText ? "Ocultar texto extraído" : "Ver texto extraído", icon: <Icon icon={TextAa} className="size-4" />, run: () => setShowText(!showText) },
           { label: "Ajustar al ancho", icon: <Icon icon={ArrowsHorizontal} className="size-4" />, run: () => setZoom({ mode: "fit-width", zoom: customZoom }) },
           ...(more ?? []),
-        ] : undefined} />
+        ] : undefined} />}
 
       {/* In full screen and on phones only page navigation and zoom stay in the toolbar. */}
       <div className={`flex flex-wrap items-center gap-1 border-b border-slate-200 bg-slate-50/90 px-2 py-1 dark:border-border dark:bg-surface/80 ${folded ? "justify-center sm:gap-3 max-sm:[&_button]:h-11 max-sm:[&_button]:min-w-10" : "justify-between"}`}>
@@ -561,7 +566,7 @@ export function ArtifactPdf({
         </div>
 
         {/* Right: Search & Text */}
-        {!folded && <div className="flex items-center gap-0.5">
+        {!folded && !file && <div className="flex items-center gap-0.5">
           <button
             type="button"
             className={`${iconButton} ${showSearch ? "bg-slate-200/80 dark:bg-raised" : ""}`}
