@@ -1,22 +1,23 @@
-import { ArrowLeft,ChatCircle,Plus,Trash } from "@phosphor-icons/react";
+import { ArrowLeft,Trash } from "@phosphor-icons/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link,useNavigate } from "@tanstack/react-router";
-import { useContext,useEffect,useRef,useState,type ReactNode } from "react";
+import { useEffect,useRef,useState,type ReactNode } from "react";
 import { api } from "../../api/client";
-import { useArtifact,useArtifactThreads } from "../../api/queries/artifacts";
+import { useArtifact } from "../../api/queries/artifacts";
 import { useCall } from "../../api/queries/hooks";
 import { qk } from "../../api/queries/keys";
 import type { ContextAction } from "../../components/context-menu";
 import { Icon } from "../../components/icon";
 import { ErrorText,iconButton } from "../../components/ui";
-import { useMobile } from "../../lib/use-mobile";
-import { PanelBar,useFoldedTools } from "../thread/panel-bar";
+import { useFoldedTools } from "../thread/panel-bar";
 import { showArtifactTab } from "../thread/side-panel";
 import { ArtifactActionScope,useArtifactActions } from "./artifact-actions";
 import { ArtifactBody } from "./artifact-body";
 import type { ArtifactPdfProps } from "./artifact-pdf";
 import { FloatingBox,FloatingComposer } from "./floating-composer";
-import { LinkedThreadsMenu } from "./linked-threads-menu";
+import type { ActivePdfContext } from "./pdf-page-chip";
+import { useActivePdfContext } from "./pdf-page-chip";
+import type { TargetBox } from "./artifact-target";
 
 // useGoToThread opens a thread with the artifact in full screen.
 export function useGoToThread(id: string) {
@@ -32,20 +33,21 @@ export function useGoToThread(id: string) {
 // live here; each place only says what differs: the thread it writes to
 // (threadId, or starter, the box that begins one), what the panel adds and
 // where its buttons lead. It fills its container, which sets its size.
-export function ArtifactScreen({ id, kind, threadId, full, titled, error, starter, onSent, onList, onLeave, onNew, onArchived, more = [], panelActions = [], initialPage, onPageChange }: {
+export function ArtifactScreen({ id, kind, threadId, full, titled, error, starter, target, onSent, onList, onLeave, onArchived, more = [], panelActions = [], initialPage, onPageChange }: {
   id: string;
   kind?: string;
   threadId?: string;
   full: boolean;
   titled?: boolean;
   error?: unknown;
-  starter?: ReactNode;
+  starter?: (pdf: ActivePdfContext | null) => ReactNode;
+  // Where the message goes, when it can be chosen.
+  target?: (box: TargetBox) => ReactNode;
   onSent?: () => void;
   // The list to go back to; without it, Artefactos.
   onList?: () => void;
   // Esc in full screen, where there is a panel to go back to.
   onLeave?: () => void;
-  onNew: () => void;
   onArchived?: () => void;
   // Added to the menu in full screen, and the actions of the panel.
   more?: ContextAction[];
@@ -53,12 +55,9 @@ export function ArtifactScreen({ id, kind, threadId, full, titled, error, starte
 } & Pick<ArtifactPdfProps, "initialPage" | "onPageChange">) {
   const qc = useQueryClient();
   const navigate = useNavigate();
-  const goTo = useGoToThread(id);
   const folded = useFoldedTools(full);
-  // The single row of the panel on phones has no room for the button of the threads.
-  const tight = useMobile() && !!useContext(PanelBar);
   const a = useArtifact(id).data;
-  const threads = useArtifactThreads(id).data;
+  const pdf = useActivePdfContext(a, initialPage);
   const live = !!a && !a.archived_at;
   // The box only opens out of the pill when the view was in the panel before.
   const [startedFull] = useState(full);
@@ -76,23 +75,14 @@ export function ArtifactScreen({ id, kind, threadId, full, titled, error, starte
     ? <button type="button" title="Artefactos del hilo" aria-label="Artefactos del hilo" onClick={onList} {...arrow} />
     : <Link to="/artifacts" title="Artefactos" aria-label="Artefactos" {...arrow} />;
   const inFull: ContextAction[] = [
-    ...(tight && threads?.length ? [{
-      label: "Hilos vinculados", icon: <Icon icon={ChatCircle} className="size-4" />,
-      children: [
-        ...threads.map((t) => ({ label: t.title || "Hilo", icon: <Icon icon={ChatCircle} className="size-4" />, run: () => goTo(t.id) })),
-        ...(live ? [{ label: "Nuevo hilo", icon: <Icon icon={Plus} className="size-4" />, separated: true, run: onNew }] : []),
-      ],
-    }] : []),
     ...more,
     ...(live ? [{
       label: "Enviar a la papelera", icon: <Icon icon={Trash} className="size-4" />, danger: true, separated: titled || more.length > 0,
       disabled: archive.isPending, run: () => archive.mutate(undefined),
     }] : []),
   ];
-  const actions = full
-    ? !tight && !!threads?.length && <LinkedThreadsMenu threads={threads} onSelect={goTo} onNew={live ? onNew : undefined} />
-    : !folded && panelActions.map(({ label, icon, run }) => <button key={label} type="button" className={iconButton} title={label} aria-label={label} onClick={run}>{icon}</button>);
-  const box = threadId ? a && <FloatingComposer key={threadId} threadId={threadId} artifact={a} onSent={onSent} /> : starter;
+  const actions = !full && !folded && panelActions.map(({ label, icon, run }) => <button key={label} type="button" className={iconButton} title={label} aria-label={label} onClick={run}>{icon}</button>);
+  const box = threadId ? a && <FloatingComposer key={threadId} threadId={threadId} artifact={a} pdf={pdf} target={target} onSent={onSent} /> : starter?.(pdf);
   return (
     <ArtifactActionScope threadId={threadId}>
       <div data-artifact-screen={full || undefined} className="relative flex h-full min-h-0 flex-col">

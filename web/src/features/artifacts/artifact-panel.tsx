@@ -5,7 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useRef,useState } from "react";
 import { api,type ArtifactSummary } from "../../api/client";
-import { useArtifacts,useThreadArtifacts } from "../../api/queries/artifacts";
+import { useArtifacts,usableIn,useThreadArtifacts } from "../../api/queries/artifacts";
 import { useCall } from "../../api/queries/hooks";
 import { qk } from "../../api/queries/keys";
 import { Button,ErrorText,Input } from "../../components/ui";
@@ -85,13 +85,17 @@ function OpenArtifact({ id, tab, threadId, panel, onList }: { id: string; tab: s
   const known = useThreadArtifacts(threadId).data?.find((l) => l.id === id);
   const unlink = useCall(() => api.artifacts.unlink(threadId, id), { onSuccess: () => { onList(); return qc.invalidateQueries({ queryKey: qk.artifacts() }); } });
   const place = panel.meta[tab];
-  const toNew = () => void navigate({ to: "/artifacts/$id", params: { id }, search: { new: true } });
+  const startNew = {
+    label: "Nuevo hilo con este artefacto", icon: <Icon icon={ChatCircleDots} className="size-4" />,
+    run: () => void navigate({ to: "/artifacts/$id", params: { id }, search: { new: true } }),
+  };
   return (
     <ArtifactScreen id={id} kind={known?.kind} threadId={threadId} full={full} titled error={unlink.error}
-      onList={full && place?.back ? undefined : onList} onLeave={panel.toggleExpanded} onNew={toNew}
+      onList={full && place?.back ? undefined : onList} onLeave={panel.toggleExpanded}
       onArchived={() => showArtifactTab(threadId, id, undefined, false)}
+      more={[startNew]}
       panelActions={[
-        { label: "Nuevo hilo con este artefacto", icon: <Icon icon={ChatCircleDots} className="size-4" />, run: toNew },
+        startNew,
         ...(known ? [{ label: "Desvincular del hilo", icon: <Icon icon={LinkBreak} className="size-4" />, run: () => unlink.mutate(undefined) }] : []),
       ]}
       initialPage={place?.page ?? 1} onPageChange={(page, visiblePages) => panel.setMeta(tab, { page, visiblePages })} />
@@ -115,7 +119,7 @@ function Row({ a, onClick, disabled }: { a: ArtifactSummary; onClick: () => void
 function AddArtifact({ threadId, projectId, linked, onAdded }: { threadId: string; projectId: string | null; linked: ArtifactSummary[]; onAdded: (id: string) => void }) {
   const [text, setText] = useState("");
   const found = useArtifacts({ q: text.trim() });
-  const options = (found.data ?? []).filter((a) => (!a.project_id || !projectId || a.project_id === projectId) && !linked.some((l) => l.id === a.id));
+  const options = (found.data ?? []).filter((a) => usableIn(projectId)(a) && !linked.some((l) => l.id === a.id));
   const link = useCall(async (id: string) => { await api.artifacts.link(threadId, id); return id; }, { onSuccess: onAdded });
   const create = useCall(async (kind: "document" | "whiteboard" | "app") => {
     const defaultTitle = kind === "whiteboard" ? "Pizarra sin título" : kind === "app" ? "App sin título" : "Documento sin título";

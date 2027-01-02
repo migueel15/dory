@@ -14,17 +14,17 @@ export type ActivePdfContext = {
 };
 
 // The screen may show a different artifact from the one left in the thread panel.
-export function useActivePdfContext(artifact: Artifact): ActivePdfContext | null {
+export function useActivePdfContext(artifact: Artifact | undefined, initialPage = 1): ActivePdfContext | null {
   const [live, setLive] = useState<{ artifact: string; page: number; visiblePages: number[] } | null>(null);
   useEmitter(events.pdfState, (st) => {
-    if (st.artifact === artifact.id) setLive(st);
+    if (st.artifact === artifact?.id) setLive(st);
   });
-  if (artifact.kind !== "pdf") return null;
+  if (artifact?.kind !== "pdf") return null;
   const matching = live?.artifact === artifact.id ? live : null;
   return {
     id: artifact.id,
     title: artifact.title,
-    page: matching?.page ?? 1,
+    page: matching?.page ?? initialPage,
     visiblePages: matching?.visiblePages,
   };
 }

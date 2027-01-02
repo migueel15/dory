@@ -1,8 +1,11 @@
+import { linkArtifacts } from "../artifacts/link-artifacts";
+import type { TargetBox } from "../artifacts/artifact-target";
+import { formatArtifactRef } from "../chat/message-quotes";
 import { ArrowUp,At,Check,ClipboardText,FileText,Lightning,ListBullets,Quotes,Stop,X } from "@phosphor-icons/react";
 import { Icon } from "../../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
 import { memo,useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState } from "react";
-import { api,usable,type ThreadView } from "../../api/client";
+import { api,usable,type Artifact,type ThreadView } from "../../api/client";
 import { clientSnapshot } from "../../api/client-capture";
 import { useMobile } from "../../lib/use-mobile";
 import { ComposerMenuItem,ComposerMenuSection } from "./composer-menu";
@@ -48,7 +51,7 @@ import { ModelPicker,ModelProvider } from "./model-picker";
 import { useCodeTip } from "./queue";
 import { usePromptSuggestion } from "./prompt-suggestion";
 import { threadSource,useSuggest } from "./suggest";
-import { outgoing,tokenKey,tokenRanges,type Token,type Tokens } from "./token-text";
+import { mentionedArtifacts,outgoing,tokenKey,tokenRanges,type Token,type Tokens } from "./token-text";
 import { useTokenCaret } from "./use-token-caret";
 
 // The composer of a thread, kept from Dory v1: attachments, @ mentions of
@@ -61,8 +64,8 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, artifact }: {
   area: React.RefObject<HTMLTextAreaElement | null>;
   quotes: DraftQuote[];
   onRemoveQuotes: (ids: string[]) => void;
-  // In full screen, the message can refer to the current PDF page.
-  artifact?: { pdf: ActivePdfContext | null; response: React.ReactNode };
+  // In full screen, the message is always about the artifact, with the page of a PDF.
+  artifact?: { ref: Artifact; pdf: ActivePdfContext | null; response: React.ReactNode; target: (box: TargetBox) => React.ReactNode };
 }) {
   const qc = useQueryClient();
   const getShortcut = useShortcuts();
@@ -258,16 +261,17 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, artifact }: {
   // The harness receives full file paths and each quote with its own reply.
   const payload = (draft: string) => {
     const outgoingText = outgoing(draft, tokens).trim();
-    const hasPdfQuote = activePdf && quotes.some((q) => q.artifact?.id === activePdf.id || q.zone?.source === `pdf:${activePdf.id}`);
-    return [
-      activePdf && !hasPdfQuote ? formatPdfPageContext(activePdf) : "",
-      ...quotes.map(formatDraftQuote),
-      outgoingText,
-    ].filter(Boolean).join("\n\n");
+    const quoted = quotes.map(formatDraftQuote);
+    const about = !artifact || quoted.some((quote) => quote.includes(`(id: ${artifact.ref.id}`)) ? ""
+      : activePdf ? formatPdfPageContext(activePdf) : formatArtifactRef(artifact.ref);
+    // A command only works at the start, and those of the session take nothing else.
+    const command = !quoted.length && outgoingText.startsWith("/");
+    const parts = !command ? [about, ...quoted, outgoingText] : /^\/(clear|compact)\b/.test(outgoingText) ? [outgoingText] : [outgoingText, about];
+    return parts.filter(Boolean).join("\n\n");
   };
   // Cheap emptiness check for the send controls: payload() rebuilds the full
   // message and is only computed when actually sending.
-  const hasDraft = text.trim().length > 0 || quotes.length > 0 || !!activePdf;
+  const hasDraft = text.trim().length > 0 || quotes.length > 0;
   const paint = useRef<HTMLDivElement>(null);
   const { snapSelection, deleteToken } = useTokenCaret(area, text, ranges, setText);
   const availableProviders = useMemo(() => (providers.data ?? []).filter(usable), [providers.data]);
@@ -310,8 +314,14 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, artifact }: {
     onSent();
     qc.invalidateQueries({ queryKey: key });
   };
-  const send = useSendMessage<{ message: string; fileIds: string[]; quoteIds: string[]; steer?: boolean }>(t.id, {
-    onSuccess: (_, { quoteIds }) => onMessageSent(quoteIds),
+  // What the message refers to stays with the thread.
+  const linkReferences = (ids: string[]) => {
+    const missing = ids.filter((id) => !threadArtifacts?.some((a) => a.id === id));
+    if (missing.length) void linkArtifacts(t.id, missing).then(() => qc.invalidateQueries({ queryKey: qk.artifacts() }));
+  };
+  const references = (draft: string) => [...(artifact ? [artifact.ref.id] : []), ...mentionedArtifacts(draft, tokens)];
+  const send = useSendMessage<{ message: string; fileIds: string[]; quoteIds: string[]; artifacts: string[]; steer?: boolean }>(t.id, {
+    onSuccess: (_, { quoteIds, artifacts }) => { linkReferences(artifacts); onMessageSent(quoteIds); },
     onError: () => {
       const snapshot = sentDraft.current;
       sentDraft.current = null;
@@ -380,7 +390,7 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, artifact }: {
   }, [modelOptions]);
   const suggest = useSuggest({
     models: modelOptions, providers: availableProviders, effortsOf: modelEffortsOf, tokens, refs: useProjectRefs(t.project_id), sides,
-  }, suggestSource, text, area, setText, addToken, threadArtifacts);
+  }, suggestSource, text, area, setText, addToken, { project: t.project_id ?? null, linked: threadArtifacts });
   const focusArea = useCallback(() => { area.current?.focus(); }, [area]);
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -456,7 +466,7 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, artifact }: {
       sentDraft.current = { text, tokens };
       setText("");
       setTokens({});
-      send.mutate({ message, fileIds, quoteIds: quotes.map(({ id }) => id), steer });
+      send.mutate({ message, fileIds, quoteIds: quotes.map(({ id }) => id), artifacts: references(draft), steer });
     }
   };
   const latestSendDraft = useRef(sendDraft);
@@ -472,8 +482,10 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, artifact }: {
   };
   deliveredRef.current = (record) => {
     // Sent late, when the box already holds something else: leave it alone.
-    if (record.draft?.source === stack.message().text) onMessageSent(record.draft.quotes ?? []);
-    else qc.invalidateQueries({ queryKey: key });
+    if (record.draft?.source === stack.message().text) {
+      linkReferences(references(record.draft.source));
+      onMessageSent(record.draft.quotes ?? []);
+    } else qc.invalidateQueries({ queryKey: key });
   };
   // submit is the one way out of the box: dictating, it finishes the dictation
   // first and then sends what it left, queued or steering alike.
@@ -508,6 +520,16 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, artifact }: {
     if (answering) return stack.q?.options?.length ? "Escribe otra respuesta…" : "Tu respuesta…";
     if (activeSuggestion && (line || !chatMode)) return `${activeSuggestion} (Tab)`;
     return asked ? (busy ? "Mensaje al chat, irá a la cola…" : "Mensaje al chat…") : fallback;
+  };
+  const targetBox: TargetBox = {
+    locked: dictation.active || send.isPending || files.length > 0 || quotes.length > 0,
+    take: () => {
+      if (saveTimerRef.current !== null) window.clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+      dirtyRef.current = false;
+      saveThreadDraft(t.id, { text: "", tokens: {} });
+      return { text, tokens };
+    },
   };
   // Tapping an option on a phone must not open its keyboard.
   const focusAnswer = () => { if (!mobile) focusArea(); };
@@ -583,6 +605,7 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, artifact }: {
           : <QuestionPanel stack={stack} quoted={quotes.length > 0} onWrite={focusArea} onChoose={focusAnswer} />}
         {!dictation.active && suggest.menu}
         {codeTip.card}
+        {!answering && artifact?.target(targetBox)}
         {!answering && quoteTray}
         {attach.tray}
         {pendingModelLabel && (

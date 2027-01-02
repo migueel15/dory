@@ -2,6 +2,7 @@ import { ChatsCircle, Cpu, Lightning,TerminalWindow } from "@phosphor-icons/reac
 import { Icon } from "../../components/icon";
 import { useEffect,useLayoutEffect,useRef,useState } from "react";
 import { api,type ArtifactSummary } from "../../api/client";
+import { useArtifacts,usableIn } from "../../api/queries/artifacts";
 import { ArtifactIcon, artifactKind } from "../../components/artifact-kind";
 import { useCommandCatalog,useFileSuggestions,type SuggestSource } from "../../api/queries/suggest";
 import { FileIcon } from "../../components/file-icon";
@@ -46,7 +47,7 @@ type MentionCatalog = {
   sides?: { id: string; title: string }[];
 };
 
-export function useSuggest(catalogue: MentionCatalog, source: SuggestSource, text: string, area: React.RefObject<HTMLTextAreaElement | null>, setText: (t: string) => void, onToken: (insert: string, t: Token) => string = (insert) => insert, artifacts?: ArtifactSummary[]) {
+export function useSuggest(catalogue: MentionCatalog, source: SuggestSource, text: string, area: React.RefObject<HTMLTextAreaElement | null>, setText: (t: string) => void, onToken: (insert: string, t: Token) => string = (insert) => insert, artifacts: { project: string | null; linked?: ArtifactSummary[] } = { project: null }) {
   const [word, setWord] = useState<{ start: number; sigil: Sigil; q: string } | null>(null);
   const mobile = useMobile();
   const [mention, setMention] = useState<Mention>();
@@ -75,7 +76,12 @@ export function useSuggest(catalogue: MentionCatalog, source: SuggestSource, tex
   const files = useFileSuggestions(source, debouncedFileQ, { enabled: word?.sigil === "@" && !!source.files && debouncedFileQ !== undefined, staleTime: 30_000 });
   const q = word?.q ?? "";
   const entry = (e: { name: string; description: string; insert: string }, icon: React.ReactNode, kind: "command" | "skill"): Suggestion => ({ key: e.insert, label: e.insert, hint: e.description, insert: e.insert, icon, token: { kind, value: e.name, title: e.description, send: e.insert } });
-  const artifactItems: Suggestion[] = fuzzyFilter(artifacts ?? [], q, (a) => [a.title])
+  // Those of the thread come first; the rest stay few, so files are not pushed away.
+  const reachable = useArtifacts({}, word?.sigil === "@").data;
+  const byTitle = (a: ArtifactSummary) => [a.title];
+  const linked = artifacts.linked ?? [];
+  const others = (reachable ?? []).filter((a) => usableIn(artifacts.project)(a) && !linked.some((l) => l.id === a.id));
+  const artifactItems: Suggestion[] = word?.sigil !== "@" ? [] : [...fuzzyFilter(linked, q, byTitle), ...fuzzyFilter(others, q, byTitle).slice(0, 6)]
     .map((a) => ({
       key: `artifact:${a.id}`,
       label: a.title,

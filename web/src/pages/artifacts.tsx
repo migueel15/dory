@@ -1,4 +1,4 @@
-import { ArrowsIn,ArrowCounterClockwise,ChatCircle,Plus } from "@phosphor-icons/react";
+import { ArrowCounterClockwise,ChatCircle,Plus } from "@phosphor-icons/react";
 import { ARTIFACT_KINDS, ArtifactIcon, artifactKind, ArtifactTile } from "../components/artifact-kind";
 import { Icon } from "../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
@@ -10,7 +10,9 @@ import { useCall,useProjects } from "../api/queries/hooks";
 import { qk } from "../api/queries/keys";
 import { Badge, Button, ErrorText, Modal, Notice, PageHeader, Select, FilterBar, SearchInput, Segmented } from "../components/ui";
 import { ArtifactScreen,useGoToThread } from "../features/artifacts/artifact-screen";
-import { showArtifactTab } from "../features/thread/side-panel";
+import { ArtifactTarget,NEW_THREAD,ThreadTarget,type BoxDraft,type TargetBox } from "../features/artifacts/artifact-target";
+import { linkWhenKnown } from "../features/artifacts/link-artifacts";
+import { getThreadDraft,saveThreadDraft } from "../lib/thread-drafts";
 import { autoMessage } from "../lib/auto-message";
 import { NewThread } from "./home";
 
@@ -143,8 +145,6 @@ export function NewArtifactModal({ projectId, projectName, onClose, onCreated }:
   );
 }
 
-const NEW = "new";
-
 // ArtifactView is an artifact outside any thread. The box writes by default to
 // the linked thread worked on last, or starts a new one, and the view moves
 // there with the artifact in full screen.
@@ -155,50 +155,44 @@ export function ArtifactView() {
 }
 
 function ArtifactPage({ id, fresh }: { id: string; fresh?: boolean }) {
-  const navigate = useNavigate();
   const goTo = useGoToThread(id);
   const a = useArtifact(id).data;
   const threads = useArtifactThreads(id);
-  const [newThread, setNewThread] = useState(false);
-  const target = fresh || newThread ? NEW : threads.data ? threads.data[0]?.id ?? NEW : undefined;
-  const linked = target === NEW ? undefined : target;
+  const [chosen, setChosen] = useState(fresh ? NEW_THREAD : undefined);
+  // What was being written goes along when the thread changes.
+  const [draft, setDraft] = useState<BoxDraft>();
+  const latest = threads.data && (threads.data[0]?.id ?? NEW_THREAD);
+  const value = chosen ?? latest;
+  const linked = value === NEW_THREAD ? undefined : value;
+  const target = (box: TargetBox) => !!threads.data?.length && value && (
+    <ThreadTarget threads={threads.data} value={value} locked={box.locked} onOpen={goTo} onChange={(next) => {
+      const moved = box.take();
+      if (next !== NEW_THREAD && moved.text) {
+        const own = getThreadDraft(next);
+        saveThreadDraft(next, { text: [own?.text, moved.text].filter(Boolean).join("\n"), tokens: { ...own?.tokens, ...moved.tokens } });
+      }
+      setDraft(moved);
+      setChosen(next);
+    }} />
+  );
   return (
     <div className="flex min-w-0 flex-col bg-slate-50 dark:bg-canvas max-sm:safe-area max-sm:fixed max-sm:inset-x-0 max-sm:top-0 max-sm:bottom-[calc(0px_-_var(--keyboard-resize,0px))] max-sm:z-[35] sm:full-section">
-      <ArtifactScreen id={id} threadId={linked} full error={threads.error} onNew={() => setNewThread(true)} onSent={linked ? () => goTo(linked) : undefined}
-        more={linked ? [{
-          label: "Abrir en el panel del hilo", icon: <Icon icon={ArrowsIn} className="size-4" />,
-          run: () => {
-            showArtifactTab(linked, id, undefined, false);
-            void navigate({ to: "/threads/$threadId", params: { threadId: linked } });
-          },
-        }] : undefined}
-        starter={a && target === NEW && (
+      <ArtifactScreen id={id} threadId={linked} full error={threads.error} onSent={linked ? () => goTo(linked) : undefined} target={target}
+        starter={a && value === NEW_THREAD ? (pdf) => (
           <NewThread key={a.id} artifact={{
-            project: a.project_id ?? "",
+            project: a.project_id ?? "", draft,
+            target: (box) => <ArtifactTarget artifact={a} pdf={pdf}>{target(box)}</ArtifactTarget>,
             // The message names the artifact too: the link of a thread of
             // another node may arrive after it.
             message: (text) => {
               const untitled = /^((documento|pizarra) )?sin título$/i.test(a.title.trim());
               const titleHint = untitled ? " Como todavía tiene el título por defecto, ponle un título descriptivo acorde al contenido al empezar a redactarlo o editarlo." : "";
-              return autoMessage("artifact", { id: a.id, kind: a.kind, title: a.title }, `Este hilo tiene vinculado el artefacto de Dory ${a.id} (${a.kind}): «${a.title}». ${a.kind === "whiteboard" ? "Es una pizarra: léela con artifact_read (si tiene trazos a mano, abre la imagen que indica o usa artifact_whiteboard_image), dibuja con artifact_whiteboard_apply y señala con artifact_whiteboard_view." : "Léelo con artifact_read y cámbialo con artifact_edit cuando haga falta."}${titleHint}`, text);
+              const pageHint = pdf ? ` El usuario lo tiene abierto por la página ${pdf.page}.` : "";
+              return autoMessage("artifact", { id: a.id, kind: a.kind, title: a.title }, `Este hilo tiene vinculado el artefacto de Dory ${a.id} (${a.kind}): «${a.title}». ${a.kind === "whiteboard" ? "Es una pizarra: léela con artifact_read (si tiene trazos a mano, abre la imagen que indica o usa artifact_whiteboard_image), dibuja con artifact_whiteboard_apply y señala con artifact_whiteboard_view." : "Léelo con artifact_read y cámbialo con artifact_edit cuando haga falta."}${pageHint}${titleHint}`, text);
             },
             link: (thread) => linkWhenKnown(thread, a.id),
           }} onCreated={goTo} />
-        )} />
+        ) : undefined} />
     </div>
   );
-}
-
-// linkWhenKnown links a thread just created, waiting for it when it runs on
-// another node and has not reached this one yet.
-async function linkWhenKnown(thread: string, artifact: string) {
-  for (let attempt = 0; ; attempt++) {
-    try {
-      await api.artifacts.link(thread, artifact);
-      return;
-    } catch (e) {
-      if (attempt >= 20) throw e;
-      await new Promise((done) => setTimeout(done, 500));
-    }
-  }
 }

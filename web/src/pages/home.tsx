@@ -1,3 +1,5 @@
+import type { BoxDraft,TargetBox } from "../features/artifacts/artifact-target";
+import { linkArtifacts } from "../features/artifacts/link-artifacts";
 import { ArrowUp,At,CaretDown,ChatCircle,ClipboardText,Code,Desktop,FolderOpen,GitBranch,GitFork,Lightning,X } from "@phosphor-icons/react";
 import { Icon } from "../components/icon";
 import { useMutation,useQueryClient } from "@tanstack/react-query";
@@ -26,7 +28,7 @@ import { launchModels,useLaunchBranch,useLaunchForm } from "../features/composer
 import { useLocalDictation,type DictationOptions } from "../features/composer/local-dictation";
 import { paintTokens, threadLabel, threadText } from "../features/composer/composer-tokens";
 import { caretOffsetAtPoint } from "../features/composer/caret-at-point";
-import { outgoing, tokenKey, tokenRanges, type Tokens } from "../features/composer/token-text";
+import { mentionedArtifacts, outgoing, tokenKey, tokenRanges, type Tokens } from "../features/composer/token-text";
 import { useProjectRefs } from "../features/github/project-refs";
 import { useTokenCaret } from "../features/composer/use-token-caret";
 import { Chip,ModelPicker } from "../features/composer/model-picker";
@@ -47,7 +49,7 @@ import { useMobile } from "../lib/use-mobile";
 // toggle on, the chat defines a task instead.
 // artifact turns the box into the one that starts a thread on an artifact: in
 // its project, without the title or the draft of the home screen.
-export type ArtifactThread = { project: string; message: (text: string) => string; link: (threadId: string) => Promise<void> };
+export type ArtifactThread = { project: string; draft?: BoxDraft; target: (box: TargetBox) => React.ReactNode; message: (text: string) => string; link: (threadId: string) => Promise<void> };
 
 export function NewThread({ onCreated, centered = false, artifact, initialGroup, initialProject, onClearGroup }: {
   onCreated: (threadId: string) => void;
@@ -62,7 +64,7 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
   const getShortcut = useShortcuts();
   const initialDraft = useRef(artifact ? undefined : getNewThreadDraft()).current;
   const [project, setProject] = useState(() => (artifact ? artifact.project : initialProject !== undefined ? initialProject : initialDraft ? initialDraft.project : current));
-  const [text, setText] = useState(() => initialDraft?.text ?? "");
+  const [text, setText] = useState(() => artifact?.draft?.text ?? initialDraft?.text ?? "");
   const [plan, setPlan] = useState(() => initialDraft?.plan ?? false);
   // The last chosen mode is remembered per browser. An artifact thread is
   // always a coding session.
@@ -130,7 +132,7 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
   // workspace is where the first message starts the thread: the checkout,
   // switched to branch, or a new worktree with its own branch made from it.
   const workspace = !project || !branchList.data?.branches.length ? {} : mode === "existing" ? (chosen ? { worktree_path: chosen.path } : {}) : !branch ? {} : worktree ? { worktree: true, base_branch: branch } : { branch, worktree: false };
-  const [tokens, setTokens] = useState<Tokens>(() => initialDraft?.tokens ?? {});
+  const [tokens, setTokens] = useState<Tokens>(() => artifact?.draft?.tokens ?? initialDraft?.tokens ?? {});
   // The live text of a dictation is not part of the draft: it is added when it ends.
   const draftText = text;
   const draftRef = useRef({
@@ -237,8 +239,11 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
     setComments([]);
     onCreated(threadId);
   };
+  const linkMentions = (threadId: string, mentions: string[]) => {
+    if (mentions.length) void linkArtifacts(threadId, mentions).then(() => qc.invalidateQueries({ queryKey: qk.artifacts() }));
+  };
   const start = useMutation({
-    mutationFn: async ({ draft, skipSync, notes = comments }: { draft: string; skipSync?: boolean; notes?: FirstComment[] }) => {
+    mutationFn: async ({ draft, skipSync, notes = comments }: { draft: string; skipSync?: boolean; notes?: FirstComment[]; mentions?: string[] }) => {
       form.remember();
       const body = [...notes.map((note) => note.message), draft.trim()].filter(Boolean).join("\n\n");
       const title = body ? undefined : files.length > 1 ? `${files.length} adjuntos` : files[0]?.name;
@@ -263,7 +268,7 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
       await api.send(r.thread_id, thread.text ?? "", uploaded.map((u) => u.id));
       return r;
     },
-    onSuccess: (r) => onStarted(r.thread_id),
+    onSuccess: (r, { mentions = [] }) => { linkMentions(r.thread_id, mentions); onStarted(r.thread_id); },
   });
   useFirstArtifactComment(async (mode, note) => {
     if (start.isPending) throw new Error("Se está creando el hilo.");
@@ -281,7 +286,7 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
     }
   });
   const sendDraft = (draft: string, skipSync = false) => {
-    if ((draft.trim() || files.length || comments.length) && form.ready && !start.isPending) start.mutate({ draft: outgoing(draft, tokens), skipSync });
+    if ((draft.trim() || files.length || comments.length) && form.ready && !start.isPending) start.mutate({ draft: outgoing(draft, tokens), skipSync, mentions: mentionedArtifacts(draft, tokens) });
   };
   // What starts the thread of a dictation without this page: only when it
   // takes a single request, so not with files, a plan or an artifact.
@@ -299,6 +304,7 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
     if (record.draft?.source !== text) return;
     form.remember();
     void assignGroup(record.id);
+    linkMentions(record.id, mentionedArtifacts(record.draft.source, tokens));
     onStarted(record.id);
   };
   const latestSendDraft = useRef(sendDraft);
@@ -325,7 +331,7 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
     const key = tokenKey(tokens, insert, token);
     setTokens((prev) => ({ ...prev, [key]: token }));
     return key;
-  });
+  }, { project: chat ? null : project || null });
   const insertThreadRef = useRef<(id: string, title: string, clientX?: number, clientY?: number) => void>(() => {});
   insertThreadRef.current = (id: string, title: string, clientX?: number, clientY?: number) => {
     const label = threadLabel(title);
@@ -489,6 +495,7 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
         </>}
         top={<>
           {!dictation.active && suggest.menu}
+          {artifact?.target({ locked: dictation.active || start.isPending || files.length > 0 || comments.length > 0, take: () => ({ text, tokens }) })}
           {comments.length > 0 && (
             <div className="flex shrink-0 gap-2 overflow-x-auto px-3 pt-2">
               {comments.map((note, i) => (

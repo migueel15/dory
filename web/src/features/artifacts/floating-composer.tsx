@@ -13,13 +13,13 @@ import { useAnchor } from "../../lib/anchor";
 import { useOutside } from "../composer/model-picker";
 import { RefOpeners } from "../thread/ref-openers";
 import { artifactControl } from "./artifact-composer";
-import { useActivePdfContext } from "./pdf-page-chip";
+import { ArtifactTarget,type TargetBox } from "./artifact-target";
+import type { ActivePdfContext } from "./pdf-page-chip";
 
-export function FloatingComposer({ threadId, artifact, onSent }: { threadId: string; artifact: Artifact; onSent?: () => void }) {
+export function FloatingComposer({ threadId, artifact, pdf, target, onSent }: { threadId: string; artifact: Artifact; pdf: ActivePdfContext | null; target?: (box: TargetBox) => ReactNode; onSent?: () => void }) {
   useThreadLive(threadId);
   const view = useThreadView(threadId, { staleTime: 5_000 });
   const t = view.data;
-  const pdf = useActivePdfContext(artifact);
   const area = useRef<HTMLTextAreaElement>(null);
   const quotes = useDraftQuotes(threadId);
   const quoteCount = useRef(quotes.length);
@@ -75,7 +75,7 @@ export function FloatingComposer({ threadId, artifact, onSent }: { threadId: str
                 {answer ? <Md>{answer}</Md> : <p className="text-slate-500 dark:text-muted">Sin respuesta todavía.</p>}
               </div>
             )}
-            <Composer t={t} artifact={{ pdf, response }} onSent={onSent ?? (() => {})} area={area}
+            <Composer t={t} artifact={{ ref: artifact, pdf, response, target: (box) => <ArtifactTarget artifact={artifact} pdf={pdf}>{target?.(box)}</ArtifactTarget> }} onSent={onSent ?? (() => {})} area={area}
               quotes={quotes} onRemoveQuotes={(ids) => removeDraftQuotes(threadId, ids)} />
           </div>
         </RefOpeners>

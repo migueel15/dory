@@ -1,7 +1,7 @@
 // @ts-nocheck -- runs with node:test; the project has no @types/node
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { GAP, TRAIL, outgoing, tokenKey, tokenRanges } from "./token-text.js";
+import { GAP, TRAIL, mentionedArtifacts, outgoing, tokenKey, tokenRanges } from "./token-text.js";
 
 const model = (effort) => ({ kind: "model", value: "x", label: "Opus 5.5", effort, send: `@claude/claude-opus-5-5 (${effort})` });
 
@@ -45,4 +45,12 @@ test("un hilo arrastrado se ve por su título y envía su id", () => {
   const key = tokenKey({}, t.send, t);
   assert.equal(key, `${GAP}Hilo\u00a0de\u00a0prueba${TRAIL}`);
   assert.equal(outgoing(`Revisa ${key} antes`, { [key]: t }), "Revisa @hilo «Hilo de prueba» (id: abc-123) antes");
+});
+
+test("los artefactos mencionados son los que siguen en el texto", () => {
+  const t = { kind: "path", label: "Plan", value: "artefacto «Plan» (id: abc-123, pdf)" };
+  const key = tokenKey({}, "@Plan", t);
+  const tokens = { [key]: t, "@x.ts": { kind: "path", value: "a/x.ts" } };
+  assert.deepEqual(mentionedArtifacts(`Mira ${key} y @x.ts`, tokens), ["abc-123"]);
+  assert.deepEqual(mentionedArtifacts("Mira esto", tokens), []);
 });
