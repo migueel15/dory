@@ -8,6 +8,7 @@ import {
   captainPullSource,
   keepPullOrder,
   sortCaptainPulls,
+  captainCardLine,
   captainCrewSummary,
   captainPillCount,
   captainPillLabel,
@@ -183,4 +184,17 @@ test("sortCaptainPulls reads the aggregate CI state without counts", () => {
 test("keepPullOrder leaves known pull requests in place and adds new ones last", () => {
   const pr = (number) => ({ repo: "o/r", number, state: "open" });
   assert.deepEqual(keepPullOrder(["o/r#2", "o/r#1"], [pr(3), pr(1), pr(2)]).map((x) => x.number), [2, 1, 3]);
+});
+
+test("captainCardLine says what the captain asks, then its message, its crew or its state", () => {
+  const t = { status: "idle" };
+  const counts = { total: 3, working: 1, needsYou: 0 };
+
+  assert.deepEqual(captainCardLine({ status: "waiting", captain_status: "Revisando" }, "attention-waiting", counts), { text: "Te necesita", tone: "warning" });
+  assert.deepEqual(captainCardLine({ status: "error" }, "attention-error"), { text: "Error", tone: "danger" });
+  assert.deepEqual(captainCardLine({ ...t, captain_status: "Revisando" }, "attention-waiting", counts), { text: "Revisando", tone: "warning" });
+  assert.deepEqual(captainCardLine(t, "waiting-subagents", counts), { text: "1 en curso", tone: "info" });
+  assert.deepEqual(captainCardLine({ ...t, unread: true }, "idle"), { text: "Terminado", tone: "success" });
+  assert.deepEqual(captainCardLine(t, "idle"), { text: "Capitán", tone: "muted" });
+  assert.deepEqual(captainCardLine(t, "working", counts, true), { text: "Sin conexión", tone: "muted" });
 });

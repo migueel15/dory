@@ -1,5 +1,6 @@
 import type { CaptainCrewError, CaptainCrewRequest, CardPull, Message, Thread } from "../../api/types.gen.js";
 import { ciFlags } from "../github/ci-state.js";
+import type { RollupState } from "./thread-groups.js";
 
 export type CaptainCrewSummary = {
   total: number;
@@ -62,6 +63,30 @@ export function formatCrewCounts(counts?: CrewCounts): string {
   }
   if (parts.length > 0) return parts.join(" · ");
   return counts.total === 1 ? "1 hilo" : `${counts.total} hilos`;
+}
+
+export type CaptainLine = { text: string; tone: "warning" | "danger" | "info" | "success" | "muted" };
+
+// captainCardLine is the status line of a captain's card: what it asks of the
+// user itself, else what it says it is doing, else how its crew is. The colour
+// follows the state rolled up from the crew, so a message does not hide it.
+export function captainCardLine(
+  t: Pick<Thread, "status" | "pending_questions" | "captain_status" | "unread">,
+  state: RollupState,
+  counts?: CrewCounts,
+  offline?: boolean,
+): CaptainLine {
+  if (offline) return { text: "Sin conexión", tone: "muted" };
+  if (t.status === "waiting" || (t.pending_questions ?? 0) > 0) return { text: "Te necesita", tone: "warning" };
+  if (t.status === "error") return { text: "Error", tone: "danger" };
+  const [label, tone]: [string | undefined, CaptainLine["tone"]] =
+    state === "attention-waiting" ? ["Te necesita", "warning"]
+    : state === "attention-error" ? ["Error", "danger"]
+    : state === "working" ? ["En curso", "info"]
+    : state === "waiting-subagents" ? ["Esperando", "info"]
+    : t.unread ? ["Terminado", "success"]
+    : [undefined, "muted"];
+  return { text: t.captain_status || (counts ? formatCrewCounts(counts) : label ?? "Capitán"), tone };
 }
 
 export function captainCrewSummary(

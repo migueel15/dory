@@ -8,7 +8,7 @@ import { ProjectIcon } from "../components/project-icon";
 import { Archive,Trash,GitPullRequest,ArrowBendUpLeft,CaretRight,ChatCircle,Command,Compass,FolderSimplePlus,GitBranch,ListPlus,List,MagnifyingGlass,Plus,PushPin,PushPinSlash,SidebarSimple,X } from "@phosphor-icons/react";
 import { Icon } from "../components/icon";
 import { showToast } from "../components/notices";
-import { canAssignToCaptain, formatCrewCounts, isCaptain, type CrewCounts } from "../features/thread/captain";
+import { canAssignToCaptain, captainCardLine, isCaptain, type CrewCounts } from "../features/thread/captain";
 import { Link,Outlet,useLocation,useNavigate,useParams,useSearch } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { useVirtualizer } from "@tanstack/react-virtual";
@@ -914,6 +914,31 @@ function ThreadRow({ t, state, project, refs, env, listVisible, hasDraft, hasChi
   // thread. Every text keeps 7:1 over its card: see contrast-aaa in index.css.
   const metaTone = "text-slate-500 dark:text-muted";
   const titleTone = offline ? metaTone : "text-slate-700 group-hover/row:text-slate-900 group-focus-visible:text-slate-900 group-[.active]:text-slate-900 dark:text-text/90 dark:group-hover/row:text-text dark:group-focus-visible:text-text dark:group-[.active]:text-white";
+  const time = ago(t.last_activity_at ?? t.created_at);
+  const hoverFade = "transition-opacity duration-100 group-hover/row:opacity-0 group-has-[[data-row-action]:focus-visible]/row:opacity-0";
+  const titleField = editing ? (
+    <input
+      autoFocus
+      value={title}
+      onChange={(e) => setTitle(e.target.value)}
+      onFocus={(e) => e.currentTarget.select()}
+      onClick={(e) => { e.preventDefault(); e.stopPropagation(); }}
+      onBlur={commitRename}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); commitRename(); }
+        if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setTitle(t.title); setEditing(false); }
+      }}
+      className={`-mx-1.5 min-w-0 flex-1 rounded border-0 bg-black/5 px-1.5 py-0.5 text-sm outline-none ring-0 focus:outline-none focus:ring-0 dark:bg-white/10 ${unread ? "font-semibold" : "font-medium"}`}
+    />
+  ) : (
+    <span className={`flex min-w-0 flex-1 items-center gap-1.5 text-sm ${titleTone} ${unread ? "font-semibold" : "font-medium"}`}>
+      {captain && <Icon icon={Compass} className="size-3.5 shrink-0 text-accent-mark" />}
+      <span className="min-w-0 truncate"><AnimatedTitle id={t.id} text={t.title || "Hilo"} /></span>
+    </span>
+  );
+  // A captain's card says less than the others: title and time, status and project.
+  const line = captain ? captainCardLine(t, state, crewCounts, offline) : undefined;
+  const lineTone = { warning: "text-warning-text", danger: "text-danger-text", info: "text-info-text", success: "text-success-text", muted: metaTone };
   const body = archived ? (
     <span className="flex h-6 min-w-0 items-center gap-2">
       {chat ? <Icon icon={ChatCircle} className="size-4 shrink-0 text-slate-500 dark:text-muted" /> : <ProjectIcon project={project} className="size-4 shrink-0" />}
@@ -922,7 +947,17 @@ function ThreadRow({ t, state, project, refs, env, listVisible, hasDraft, hasChi
         {ago(t.last_activity_at ?? t.created_at)}
       </span>
     </span>
-  ) : <>
+  ) : line ? <>
+    <span className={`flex h-5 min-w-0 items-center gap-2 ${hasDraft ? "pr-6" : ""}`}>
+      {titleField}
+      <span className={`shrink-0 text-xs tabular-nums ${metaTone} ${hasDraft ? "" : hoverFade}`}>{time}</span>
+    </span>
+    <span className={`truncate text-xs leading-4 tabular-nums ${lineTone[line.tone]}`}>{line.text}</span>
+    {project && <span className={`flex h-4 min-w-0 items-center gap-1 text-xs ${metaTone}`}>
+      <ProjectIcon project={project} className="size-4 shrink-0" />
+      <span className="min-w-0 truncate">{project.name}</span>
+    </span>}
+  </> : <>
     {/* Project, then the state: a pending action replaces the time. */}
     <span className={`flex h-5 min-w-0 items-center gap-2 text-xs ${hasDraft ? "pr-6 text-warning-text" : metaTone}`}>
       {chat ? <Icon icon={ChatCircle} className="-mr-1 size-4 shrink-0" /> : <ProjectIcon project={project} className="-mr-1 size-4" />}
@@ -948,33 +983,9 @@ function ThreadRow({ t, state, project, refs, env, listVisible, hasDraft, hasChi
     </span>
     {/* Without a branch the last line goes away and its icons join the title. */}
     <span className="flex min-w-0 items-center gap-2">
-      {editing ? (
-        <input
-          autoFocus
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          onFocus={(e) => e.currentTarget.select()}
-          onClick={(e) => { e.preventDefault(); e.stopPropagation(); }}
-          onBlur={commitRename}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); commitRename(); }
-            if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setTitle(t.title); setEditing(false); }
-          }}
-          className={`-mx-1.5 min-w-0 flex-1 rounded border-0 bg-black/5 px-1.5 py-0.5 text-sm outline-none ring-0 focus:outline-none focus:ring-0 dark:bg-white/10 ${unread ? "font-semibold" : "font-medium"}`}
-        />
-      ) : (
-        <span className={`flex min-w-0 flex-1 items-center gap-1.5 text-sm ${titleTone} ${unread ? "font-semibold" : "font-medium"}`}>
-          {captain && <Icon icon={Compass} className="size-3.5 shrink-0 text-accent-mark" />}
-          <span className="min-w-0 truncate"><AnimatedTitle id={t.id} text={t.title || "Hilo"} /></span>
-        </span>
-      )}
+      {titleField}
       {!t.branch && icons}
     </span>
-    {captain && (
-      <span className="truncate text-xs leading-tight text-slate-500 tabular-nums dark:text-muted">
-        {t.captain_status || (crewCounts ? formatCrewCounts(crewCounts) : "Capitán")}
-      </span>
-    )}
     {t.branch && <span className="flex h-4 min-w-0 items-center gap-2">
       <BranchName name={t.branch} className={hasDraft ? "text-warning-text" : metaTone} />
       {icons}
@@ -1013,7 +1024,7 @@ function ThreadRow({ t, state, project, refs, env, listVisible, hasDraft, hasChi
           </button>
         ) : (
           <div className="pointer-events-none absolute right-2 top-1 z-10 flex items-center gap-1.5 opacity-0 transition-opacity duration-100 group-hover/row:opacity-100 group-has-[[data-row-action]:focus-visible]/row:opacity-100">
-            {(offline || state !== "idle" || unread) && (
+            {!captain && (offline || state !== "idle" || unread) && (
               <RowState t={t} state={state} unread={unread} offline={offline} compact />
             )}
             <button type="button" data-row-action onClick={menu.archive} title={menu.deletesWorktree ? "Archivar (borra su worktree)" : "Archivar"} aria-label="Archivar"
