@@ -158,3 +158,128 @@ func TestMatchModelScoreFuzzyVersions(t *testing.T) {
 		}
 	}
 }
+
+func TestGetThreadMessages(t *testing.T) {
+	store, thread := modeStore(t)
+	ctx := t.Context()
+	db := store.LocalDB()
+	state := nodestate.New(db)
+	rt := runtime.NewManager(db, store, thread.NodeID, t.TempDir(), state, nil)
+	deps := &Deps{Store: store, Runtime: rt, Node: Node{ID: thread.NodeID}}
+	other, err := store.Threads().Create(ctx, data.Thread{NodeID: thread.NodeID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	insert := func(threadID, id, role, text string) {
+		t.Helper()
+		_, err := db.ExecContext(ctx, `INSERT INTO thread_messages (thread_id, id, role, text, created_at, updated_at)
+			VALUES (?, ?, ?, ?, '2027-01-01T00:00:00Z', '2027-01-01T00:00:00Z')`, threadID, id, role, text)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	prefix := strings.Repeat("🪸", 4000)
+	long := prefix + strings.Repeat("ñ", 12000) + "界…"
+	insert(other.ID, "foreign", "user", "private")
+	insert(thread.ID, "first", "user", prefix)
+	insert(thread.ID, "hidden", "tool", "private")
+	insert(thread.ID, "second", "assistant", "ok")
+	insert(thread.ID, "third", "user", "question")
+	insert(thread.ID, "long", "assistant", long)
+	insert(thread.ID, "fourth", "user", "more")
+	insert(thread.ID, "fifth", "user", "end")
+
+	call := agentCaller(t, deps, other.ID)
+	read := func(args map[string]any) map[string]any {
+		t.Helper()
+		args["thread_id"] = thread.ID
+		text, failed := call("get_thread", args)
+		var out map[string]any
+		if failed || json.Unmarshal([]byte(text), &out) != nil || strings.Contains(text, "private") {
+			t.Fatalf("get_thread(%v): %.200s", args, text)
+		}
+		return out
+	}
+	out := read(map[string]any{})
+	msgs := out["messages"].([]any)
+	if len(msgs) != 5 || out["next_before_id"] != "second" {
+		t.Fatalf("unexpected window of %d messages, cursor %v", len(msgs), out["next_before_id"])
+	}
+	preview := msgs[2].(map[string]any)
+	if preview["id"] != "long" || preview["text"] != prefix+"…" || preview["chars"] != float64(16002) || preview["truncated"] != true {
+		t.Fatal("wrong message preview")
+	}
+	older := read(map[string]any{"before_id": out["next_before_id"]})
+	previous := older["messages"].([]any)
+	if len(previous) != 1 || older["next_before_id"] != nil || older["last_result"] != nil {
+		t.Fatal("older window repeated messages or included hidden roles")
+	}
+	first := previous[0].(map[string]any)
+	if first["id"] != "first" || first["text"] != prefix || first["truncated"] != false {
+		t.Fatal("exactly 4000 characters should be preserved")
+	}
+	out = read(map[string]any{"messages": 1})
+	if out["last_result_id"] != "long" || out["last_result_chars"] != float64(16002) || out["last_result_truncated"] != true || out["last_result"] != preview["text"] {
+		t.Fatal("missing last_result outside the window")
+	}
+	page := read(map[string]any{"message_id": out["last_result_id"]})
+	if page["next_offset"] != float64(16000) || page["chars"] != float64(16002) || page["messages"] != nil || page["last_result"] != nil {
+		t.Fatal("wrong first page")
+	}
+	last := read(map[string]any{"message_id": page["message_id"], "offset": page["next_offset"]})
+	if last["text"] != "界…" || last["next_offset"] != nil || last["truncated"] != false || page["text"].(string)+last["text"].(string) != long {
+		t.Fatal("pages did not reconstruct the original text")
+	}
+	for _, args := range []map[string]any{
+		{"message_id": "foreign"}, {"message_id": "hidden"}, {"before_id": "hidden"}, {"before_id": "missing"},
+		{"message_id": "long", "offset": -1}, {"message_id": "long", "offset": 16003}, {"offset": 1},
+		{"message_id": "long", "before_id": "second"}, {"message_id": "long", "messages": 1},
+	} {
+		args["thread_id"] = thread.ID
+		if text, failed := call("get_thread", args); !failed || strings.Contains(text, "private") {
+			t.Errorf("expected safe error for %v, got %.100s", args, text)
+		}
+	}
+
+	t.Run("owner API", func(t *testing.T) {
+		mux := http.NewServeMux()
+		srv := api.Server{Store: store, Runtime: rt, Node: api.Node{ID: thread.NodeID}, Settings: api.NewSettingsStore(state, api.Settings{})}
+		srv.Register(mux)
+		peer := func(ctx context.Context, node, method, path string, in, out any) error {
+			if node != thread.NodeID || method != http.MethodGet || in != nil {
+				t.Fatalf("unexpected peer request to %s: %s %s", node, method, path)
+			}
+			rec := httptest.NewRecorder()
+			mux.ServeHTTP(rec, httptest.NewRequestWithContext(ctx, method, path, nil))
+			if rec.Code != http.StatusOK {
+				t.Fatalf("%s returned %d", path, rec.Code)
+			}
+			return json.Unmarshal(rec.Body.Bytes(), out)
+		}
+		all, err := remoteMessages(ctx, peer, thread, "")
+		if err != nil || len(all) != 7 || all[4].Text != long || all[4].ThreadID != thread.ID {
+			t.Fatalf("unexpected owner view: %d messages, %v", len(all), err)
+		}
+		one, err := remoteMessages(ctx, peer, thread, "long")
+		if err != nil || len(one) != 1 || one[0].Text != long {
+			t.Fatalf("unexpected owner message: %d messages, %v", len(one), err)
+		}
+	})
+}
+
+func TestGetThreadOfflineOwner(t *testing.T) {
+	store, thread := modeStore(t)
+	db := store.LocalDB()
+	rt := runtime.NewManager(db, store, "local", t.TempDir(), nodestate.New(db), nil)
+	call := agentCaller(t, &Deps{Store: store, Runtime: rt, Node: Node{ID: "local"}}, thread.ID)
+	text, failed := call("get_thread", map[string]any{})
+	var out map[string]any
+	if failed || json.Unmarshal([]byte(text), &out) != nil || out["id"] != thread.ID || out["messages_error"] == nil {
+		t.Fatalf("offline summary: %s", text)
+	}
+	for _, field := range []string{"message_id", "before_id"} {
+		if text, failed := call("get_thread", map[string]any{field: "m"}); !failed || !strings.Contains(text, "not reachable") {
+			t.Errorf("offline %s: %s", field, text)
+		}
+	}
+}

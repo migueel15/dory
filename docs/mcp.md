@@ -95,6 +95,7 @@ El filtrado por modo es el mismo en la exposición completa y en la diferida. Un
 | `create_pull`, `link_pull`, `list_pulls` | Crea una PR desde el hilo o vincula una existente por repositorio y número. La lista puede incluir vínculos de ciclos anteriores. |
 | `link_thread` | Vincula un hilo (por defecto el actual) a una tarea existente del mismo proyecto; si ya tiene otra, exige `replace` |
 | `unlink_thread` | Desvincula un hilo (por defecto el actual) de su tarea |
+| `get_thread` | [Lee el historial y los mensajes completos](#lectura-de-mensajes-con-get_thread) de un hilo local o remoto. Sin `thread_id` usa el hilo actual |
 | `list_task_threads` | Hilos de una tarea con su título, nodo, estado y rama |
 | `add_task_dependency` | Marca que una tarea espera a otra; rechaza autodependencias y ciclos |
 | `remove_task_dependency` | Quita una tarea de las bloqueantes de otra |
@@ -134,6 +135,25 @@ El filtrado por modo es el mismo en la exposición completa y en la diferida. Un
 | `request_secret` | Pide al usuario contraseñas, tokens u otros datos privados con un formulario en el composer; los valores se guardan en archivos `0600` de `<datos>/secrets/files` (borrados a las 24 h) y el agente solo recibe sus rutas |
 | `tool_search` | Busca en el catálogo MCP que no está cargado, por palabras o con `select:nombre1,nombre2`, y devuelve hasta 5 herramientas con su esquema (`limit`, 20 como máximo). Solo existe en la exposición diferida ([Carga diferida](#carga-diferida)) |
 | `tool_call` | Ejecuta una herramienta encontrada con `tool_search` pasando `{name, arguments}`; respeta los ámbitos y los recibos de la llamada directa y solo admite herramientas visibles en el modo del hilo. Solo existe en la exposición diferida |
+
+## Lectura de mensajes con `get_thread`
+
+En Chat y Código, `get_thread` está disponible desde el primer turno incluso con carga diferida. Solo muestra mensajes de `user` y `assistant`. Usa `list_threads` para localizar el hilo y conserva el mismo `thread_id` en todas las llamadas.
+
+| Objetivo | Argumentos de ejemplo |
+|---|---|
+| Ver los 5 últimos mensajes | `{"thread_id":"h1"}` |
+| Leer los 3 anteriores a `m7` | `{"thread_id":"h1","before_id":"m7","messages":3}` |
+| Leer el principio de `m9` | `{"thread_id":"h1","message_id":"m9"}` |
+| Continuar si la primera página indica `next_offset: 16000` | `{"thread_id":"h1","message_id":"m9","offset":16000}` |
+
+**Historial.** Cada ventana está en orden cronológico. Si hay mensajes anteriores, usa `next_before_id` como `before_id` en la llamada siguiente. El mensaje de referencia queda excluido. Para reconstruir la conversación, antepón cada ventana a las ya leídas.
+
+**Vista previa.** Cada elemento de `messages` incluye `id`, `role`, `created_at`, `chars` (longitud total) y `truncated`. Si el texto supera 4000 caracteres, `text` muestra los primeros 4000 seguidos de `…`. La consulta inicial también devuelve la última respuesta del asistente en `last_result`, aunque quede fuera de la ventana, con `last_result_id`, `last_result_chars` y `last_result_truncated`. Las consultas con `before_id` omiten ese resultado.
+
+**Texto íntegro.** Pasa el `id` del mensaje o `last_result_id` como `message_id` y omite `messages` y `before_id`. Empieza en `offset` 0. Concatena únicamente los campos `text` de las páginas, que contienen hasta 16 000 caracteres sin marcas añadidas. Repite con `next_offset` como nuevo `offset` hasta que desaparezca. Las longitudes y posiciones cuentan puntos de código Unicode. El MCP omite las cadenas vacías, así que un `text` ausente equivale a texto vacío. Un ID oculto, ajeno al hilo o inexistente devuelve `not_found`.
+
+**Otros nodos.** Dory consulta al propietario por la malla. Si no puede obtener los mensajes, el resumen conserva los metadatos disponibles y devuelve `messages: []` con `messages_error`. Las consultas con `message_id` o `before_id` propagan el error. La [ADR-081](adr/adr-081-lectura-de-mensajes-por-mcp.md) detalla el transporte.
 
 ## Conectores MCP
 
