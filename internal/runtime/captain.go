@@ -272,6 +272,22 @@ func (m *Manager) runCaptainWake(captainID string) {
 	}
 }
 
+// RecordSystemMessage stores a system message on a local thread.
+func (m *Manager) RecordSystemMessage(ctx context.Context, threadID, code, text string, params map[string]any) {
+	if _, err := m.local(ctx, threadID); err != nil {
+		return
+	}
+	m.save(ctx, Message{
+		ID:        newRunID(),
+		ThreadID:  threadID,
+		Role:      "system",
+		Code:      code,
+		Text:      text,
+		Params:    params,
+		CreatedAt: now(),
+	})
+}
+
 // ResetCaptainSession resets the cached thread state, closes the active harness
 // process, and clears session_id/session_provider so the next turn starts fresh
 // with the updated MCP catalog and instructions while keeping portable history.
@@ -281,7 +297,9 @@ func (m *Manager) ResetCaptainSession(ctx context.Context, threadID string) erro
 		return err
 	}
 	m.resetThreadState(threadID)
-	m.pool.CloseProcess(threadID, t.Provider)
+	if m.pool != nil {
+		m.pool.CloseProcess(threadID, t.Provider)
+	}
 	_, err = m.db.ExecContext(ctx, `UPDATE thread_runtime SET session_id = '', session_provider = '' WHERE thread_id = ?`, threadID)
 	return err
 }

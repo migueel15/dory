@@ -43,6 +43,18 @@ func (s *deleteStore) ChildThreads(_ context.Context, parent string, includeArch
 	return out, nil
 }
 
+func (s *deleteStore) AssignedCrewThreads(_ context.Context, captain string, includeArchived bool) ([]data.Thread, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []data.Thread
+	for _, t := range s.threads {
+		if t.CaptainID != nil && *t.CaptainID == captain && (includeArchived || t.ArchivedAt == nil) {
+			out = append(out, t)
+		}
+	}
+	return out, nil
+}
+
 func (s *deleteStore) SideThreads(_ context.Context, host string, includeArchived bool) ([]data.Thread, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

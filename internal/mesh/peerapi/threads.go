@@ -41,6 +41,8 @@ type CreateThreadRequest struct {
 	BaseBranch   string       `json:"base_branch"`
 	WorktreePath string       `json:"worktree_path"`
 	Inherit      *data.Thread `json:"inherit,omitempty"`
+	Captain      bool         `json:"captain,omitempty"`
+	CaptainID    *string      `json:"captain_id,omitempty"`
 }
 
 type CreateThreadResponse struct {

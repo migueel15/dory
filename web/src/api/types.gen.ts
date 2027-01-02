@@ -216,6 +216,19 @@ export type BoardCard = {
   "plan_accepted": boolean;
 };
 
+export type CaptainCrewRequest = {
+  "thread_id": string;
+  "thread_title": string;
+  "request": PendingRequest;
+};
+
+export type CaptainOverview = {
+  "captain_id": string;
+  "status": string;
+  "crew": Thread[];
+  "requests": CaptainCrewRequest[];
+};
+
 export type Card = {
   "archived_threads"?: Thread[];
   "history"?: CardPull[];

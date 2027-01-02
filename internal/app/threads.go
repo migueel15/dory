@@ -145,6 +145,8 @@ type ThreadStore interface {
 	Thread(context.Context, string) (data.Thread, error)
 	ThreadIncludingArchived(context.Context, string) (data.Thread, error)
 	ChildThreads(context.Context, string, bool) ([]data.Thread, error)
+	AssignedCrewThreads(context.Context, string, bool) ([]data.Thread, error)
+	CrewThreads(context.Context, string, bool) ([]data.Thread, error)
 	SideThreads(context.Context, string, bool) ([]data.Thread, error)
 	ArchiveThread(context.Context, string) error
 	PatchThread(context.Context, string, data.Fields) (data.Thread, error)
@@ -267,6 +269,18 @@ func (s *Threads) Create(ctx context.Context, in CreateThread) (data.Thread, err
 		in.RepositoryID, in.Branch, in.BaseBranch, in.WorktreePath = "", "", "", ""
 		in.Worktree = nil
 	}
+	if !in.Captain && strings.HasPrefix(in.Text, "/captain ") {
+		in.Captain = true
+		in.Text = strings.TrimPrefix(in.Text, "/captain ")
+	}
+	if in.Captain {
+		if in.ParentID != nil {
+			return data.Thread{}, data.ErrInvalid.Msgf("a subagent thread cannot be a captain")
+		}
+		if in.Side != nil {
+			return data.Thread{}, data.ErrInvalid.Msgf("a side chat cannot be a captain")
+		}
+	}
 	defaults := s.Settings.ThreadSettings()
 	kind := "implement"
 	if in.Kind == "plan" {
@@ -276,6 +290,13 @@ func (s *Threads) Create(ctx context.Context, in CreateThread) (data.Thread, err
 		ID: id, NodeID: s.Node, ProjectID: in.ProjectID, TaskID: in.TaskID,
 		ParentID: in.ParentID, OriginID: in.OriginID, Title: in.Title, Kind: kind, Branch: in.Branch,
 		Mode: string(mode),
+	}
+	if in.Captain {
+		promoted := time.Now().UTC().Format(time.RFC3339Nano)
+		t.CaptainPromotedAt = &promoted
+	}
+	if in.CaptainID != nil && *in.CaptainID != "" {
+		t.CaptainID = in.CaptainID
 	}
 	if in.Side != nil {
 		t.SideOf = &in.Side.ID

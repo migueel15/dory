@@ -211,11 +211,19 @@ func (s *Deps) exposureFor(r *http.Request) exposure {
 			exp.mode = toolindex.ModeCode
 		}
 	} else if id != "" && s.Store != nil {
-		if t, err := s.Store.Thread(r.Context(), id); err == nil && threadmode.Of(t.Mode) == threadmode.Chat {
-			exp.mode = toolindex.ModeChat
+		if t, err := s.Store.Thread(r.Context(), id); err == nil {
+			if runtime.IsCaptain(t) {
+				exp.mode = toolindex.ModeCaptain
+			} else if threadmode.Of(t.Mode) == threadmode.Chat {
+				exp.mode = toolindex.ModeChat
+			} else {
+				exp.mode = toolindex.ModeCode
+			}
 		} else {
 			exp.mode = toolindex.ModeCode
 		}
+	} else if q.Get("mode") == string(toolindex.ModeCaptain) {
+		exp.mode = toolindex.ModeCaptain
 	} else if q.Get("mode") == string(toolindex.ModeChat) {
 		exp.mode = toolindex.ModeChat
 	} else {

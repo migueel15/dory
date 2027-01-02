@@ -143,6 +143,7 @@ func (s *Server) mountThreads(mux *http.ServeMux) {
 		writeJSON(w, http.StatusOK, t)
 	}))
 	mux.HandleFunc("POST /api/threads/{id}/sides", s.owned(s.postSide))
+	mux.HandleFunc("GET /api/threads/{id}/captain", s.getCaptainOverview)
 	mux.HandleFunc("GET /api/threads/{id}/stream", s.owned(s.streamThread))
 	mux.HandleFunc("POST /api/threads/{id}/migrate", s.owned(s.postMigrateThread))
 	mux.HandleFunc("POST /api/threads/{id}/import", s.postImportThread)
@@ -214,6 +215,24 @@ func (s *Server) mountThreads(mux *http.ServeMux) {
 				task.Branch = t.Branch
 				body.Kind = "" // The runtime commits the kind and model together after startup.
 				body.Text = s.Tasks.Prompt(ctx, task)
+			}
+			if body.SenderThreadID == "" && !runtime.IsCaptain(t) {
+				trimmed := strings.TrimSpace(body.Text)
+				if trimmed == "/captain" {
+					if _, err := s.Threads.SetCaptain(r.Context(), t.ID, true); err != nil {
+						writeErr(w, r, err)
+						return
+					}
+					w.WriteHeader(http.StatusNoContent)
+					return
+				}
+				if strings.HasPrefix(body.Text, "/captain ") {
+					if _, err := s.Threads.SetCaptain(r.Context(), t.ID, true); err != nil {
+						writeErr(w, r, err)
+						return
+					}
+					body.Text = strings.TrimPrefix(body.Text, "/captain ")
+				}
 			}
 			if body.Text == "" && len(body.Files) == 0 {
 				writeErr(w, r, apperr.New(apperr.Invalid, "text is required"))
@@ -558,11 +577,39 @@ func (s *Server) mountThreads(mux *http.ServeMux) {
 			KeepWorktree      bool     `json:"keep_worktree"`
 			AllowInterrupt    bool     `json:"allow_interrupt"`
 			ExpectedActiveIDs []string `json:"expected_active_ids"`
+			Captain           *bool    `json:"captain,omitempty"`
+			CaptainID         *string  `json:"captain_id,omitempty"`
 		}
 		if !decode(w, r, &body) {
 			return
 		}
 		id := r.PathValue("id")
+		if body.Action == "set_captain" {
+			if body.Captain == nil {
+				writeErr(w, r, apperr.New(apperr.Invalid, "captain is required"))
+				return
+			}
+			t, err := s.Threads.SetCaptain(r.Context(), id, *body.Captain)
+			if err != nil {
+				writeErr(w, r, err)
+				return
+			}
+			writeJSON(w, http.StatusOK, t)
+			return
+		}
+		if body.Action == "assign_captain" {
+			captainID := ""
+			if body.CaptainID != nil {
+				captainID = *body.CaptainID
+			}
+			t, err := s.Threads.AssignCaptain(r.Context(), id, captainID)
+			if err != nil {
+				writeErr(w, r, err)
+				return
+			}
+			writeJSON(w, http.StatusOK, t)
+			return
+		}
 		// A peer only ever asks for one thread, as when another node archives a
 		// child it already resolved; a person archives the whole group.
 		group := !strings.HasPrefix(auth.Actor(r.Context()), "peer:")

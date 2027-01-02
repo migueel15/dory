@@ -15,8 +15,9 @@ import (
 type Mode string
 
 const (
-	ModeCode Mode = "code"
-	ModeChat Mode = "chat"
+	ModeCode    Mode = "code"
+	ModeChat    Mode = "chat"
+	ModeCaptain Mode = "captain"
 )
 
 // Scope is a bitmask of the modes an entry is available in.
@@ -25,6 +26,7 @@ type Scope uint8
 const (
 	ScopeCode Scope = 1 << iota
 	ScopeChat
+	ScopeCaptain
 	ScopeAll = ScopeCode | ScopeChat
 )
 
@@ -39,6 +41,8 @@ func (s Scope) Allows(m Mode) bool {
 		return s&ScopeCode != 0
 	case ModeChat:
 		return s&ScopeChat != 0
+	case ModeCaptain:
+		return s&ScopeCaptain != 0
 	default:
 		return false
 	}
