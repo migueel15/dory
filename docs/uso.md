@@ -281,3 +281,21 @@ Con ↑ y ↓ eliges un resultado, con Enter lo abres y con ← y → cambias de
 Lo que Dory ya tiene cargado aparece mientras escribes. Las tareas que lo mencionan en su descripción y el resto de GitHub llegan después, debajo. GitHub limita las búsquedas por minuto: si alguna falla, la paleta lo indica.
 
 Cambiar de vista desde la paleta conserva los borradores de los hilos. Solo la caja de mensaje de un artefacto no guarda el suyo: si tiene texto, Dory pregunta antes de salir.
+
+
+## Capitanes
+
+Un **capitán** es un hilo normal promovido a coordinador de varios hilos (su **tripulación**), útil para trabajo que abarca varios hilos, proyectos o nodos desde una única conversación.
+
+### Crear, promover y gestionar tripulación
+
+- **Crear o promover:** escribe `/captain` en un hilo nuevo o existente, elige **Nuevo capitán** en la paleta (`Ctrl+K`) o usa **Convertir en capitán** en el menú contextual del hilo.
+- **Asignar hilos existentes:** en escritorio puedes arrastrar un hilo independiente sobre la fila de un capitán en la barra lateral, o usar **Mover a capitán** desde el menú contextual del hilo. En escritorio y móvil también puedes añadir hilos con **Asignar hilo** dentro de la pestaña **Tripulación** del panel lateral.
+- **Liberar o degradar:** desde un hilo gestionado puedes pulsar **Sacar** (en su barra superior) o **Sacar del capitán** en su menú. Al elegir **Quitar rol de capitán**, todos los hilos asignados vuelven a la barra lateral.
+
+### Conversación limpia, peticiones y panel Tripulación
+
+- **Barra lateral:** los hilos gestionados por un capitán se ocultan de la lista raíz y agregan su estado («Te necesita», «En curso») y contadores al capitán, que muestra su línea de estado bajo el título.
+- **Conversación limpia:** el chat del capitán muestra por defecto tus mensajes, las respuestas explícitas del capitán (`captain_message_user`) y los avisos de rol. Puedes alternar **Actividad interna** en la barra superior para inspeccionar razonamientos, herramientas y avisos de tripulación.
+- **Peticiones inline:** cuando un hilo de la tripulación hace una pregunta o solicita un secreto que requiere tu decisión, aparece como tarjeta justo encima del compositor del capitán para responder sin cambiar de hilo.
+- **Pestaña Tripulación:** accesible desde la barra del capitán o desde el panel lateral (escritorio y móvil), agrupa los hilos por estado (**Te necesita**, **En curso**, **En espera** y **Archivados**) y permite abrir cualquier hilo en el panel lateral, detenerlo, sacarlo o archivarlo.
