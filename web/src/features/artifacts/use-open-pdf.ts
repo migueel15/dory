@@ -5,7 +5,7 @@ import type { ArtifactSummary } from "../../api/types.gen";
 import { qk } from "../../api/queries/keys";
 import { uuid } from "../../components/ui";
 import { events } from "../../lib/store";
-import { showPanelTab } from "../thread/side-panel";
+import { showArtifactTab } from "../thread/side-panel";
 import { uploadPdfArtifact } from "./pdf-utils";
 
 export const isPdf = (file: { name: string; type?: string; mime?: string }) =>
@@ -25,7 +25,7 @@ export function useOpenPdf(threadId: string, projectId?: string | null) {
     const id = JSON.stringify([threadId, key]);
     const known = immutable ? opened.get(id) : undefined;
     if (known && qc.getQueryData<ArtifactSummary[]>(qk.artifacts("thread", threadId))?.some((a) => a.id === known)) {
-      showPanelTab(threadId, "artifacts", { artifact: known, full: false, page: 1, visiblePages: [1] });
+      showArtifactTab(threadId, known, { page: 1, visiblePages: [1] });
       return known;
     }
     if (opening.has(id)) return;

@@ -10,7 +10,7 @@ import { TokenChip, tokenize } from "../composer/composer-tokens";
 import type { TokenKind } from "../composer/token-text";
 import type { ArtifactQuoteData } from "./artifact-quote";
 import { splitMessageQuotes, type ArtifactRefData, type PdfRefData } from "./message-quotes";
-import { showPanelTab } from "../thread/side-panel";
+import { showArtifactTab } from "../thread/side-panel";
 import { CodeRefChip } from "./code-ref";
 import { ZONE_CROP_FILENAME, type ZoneQuoteData } from "./zone-quote";
 
@@ -117,7 +117,7 @@ function ZoneQuoteCard({ data, threadId, crop }: { data: ZoneQuoteData; threadId
 
 function PdfRefCard({ data, threadId }: { data: PdfRefData; threadId?: string }) {
   const open = () => {
-    if (threadId) showPanelTab(threadId, "artifacts", { artifact: data.id, full: false, page: data.page });
+    if (threadId) showArtifactTab(threadId, data.id, data.page ? { page: data.page } : undefined);
     events.pdfGoto.emit({ thread: threadId, artifact: data.id, page: data.page });
   };
   return (
@@ -138,7 +138,7 @@ function PdfRefCard({ data, threadId }: { data: PdfRefData; threadId?: string })
 
 function ArtifactRefCard({ data, threadId }: { data: ArtifactRefData; threadId?: string }) {
   const open = () => {
-    if (threadId) showPanelTab(threadId, "artifacts", { artifact: data.id, full: false });
+    if (threadId) showArtifactTab(threadId, data.id);
   };
   return (
     <button

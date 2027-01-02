@@ -14,7 +14,7 @@ import { Badge, Button, ErrorText, Modal, Notice, PageHeader, popupRow, Select, 
 import { ArtifactActionScope,useArtifactActions } from "../features/artifacts/artifact-actions";
 import { ArtifactBody } from "../features/artifacts/artifact-body";
 import { FloatingBox,FloatingComposer } from "../features/artifacts/floating-composer";
-import { showPanelTab,SidePanelToggle,type SidePanelState } from "../features/thread/side-panel";
+import { showArtifactTab,SidePanelToggle,type SidePanelState } from "../features/thread/side-panel";
 import { autoMessage } from "../lib/auto-message";
 import { NewThread } from "./home";
 
@@ -192,7 +192,7 @@ export function ArtifactScreen({ id, threadId, fresh, panel, switcher }: { id: s
   const target = threadId ?? (fresh || newThread ? NEW : threads.data ? threads.data[0]?.id ?? NEW : undefined);
   const linked = target === NEW ? undefined : target;
   const live = !!a && !a.archived_at;
-  const toPanel = (thread: string) => showPanelTab(thread, "artifacts", { artifact: id, full: false }, false);
+  const toPanel = (thread: string) => showArtifactTab(thread, id, undefined, false);
   const archive = useCall(() => api.artifacts.archive(id), {
     onSuccess: async () => {
       if (threadId) toPanel(threadId);
@@ -205,12 +205,13 @@ export function ArtifactScreen({ id, threadId, fresh, panel, switcher }: { id: s
     else setNewThread(true);
   };
   const goTo = (threadId: string) => {
-    showPanelTab(threadId, "artifacts", { artifact: id, full: true, back: true });
+    showArtifactTab(threadId, id, { back: true }, true);
     void navigate({ to: "/threads/$threadId", params: { threadId } });
   };
-  const place = panel?.meta.artifacts;
+  const tab = panel?.full;
+  const place = tab ? panel.meta[tab] : undefined;
   // From the panel the way back is the button that expanded it.
-  const lead = <>{switcher}{(!panel || place?.back) && <Link to="/artifacts" className={`${iconButton} max-sm:size-11`} aria-label="Artefactos" title="Artefactos"><Icon icon={ArrowLeft} className="size-4" /></Link>}</>;
+  const lead = <>{(!panel || place?.back) && <Link to="/artifacts" className={`${iconButton} max-sm:size-11`} aria-label="Artefactos" title="Artefactos"><Icon icon={ArrowLeft} className="size-4" /></Link>}{switcher}</>;
   const actions = !!threads.data?.length && <LinkedThreadsMenu threads={threads.data} onSelect={goTo} onNew={live ? onNew : undefined} />;
   const more: ContextAction[] = [];
   if (linked && !threadId) more.push({
@@ -229,8 +230,8 @@ export function ArtifactScreen({ id, threadId, fresh, panel, switcher }: { id: s
       <ErrorText error={archive.error ?? threads.error} />
       <ArtifactActionScope threadId={linked}>
         {panel && <LeaveOnEscape onLeave={panel.toggleExpanded} />}
-        <ArtifactBody id={id} threadId={linked} top lead={lead} actions={actions} more={more} end={panel && <SidePanelToggle panel={panel} inline />}
-          initialPage={place?.page} onPageChange={panel && ((page, visiblePages) => panel.setMeta("artifacts", { page, visiblePages }))} />
+        <ArtifactBody id={id} threadId={linked} top titled={!!switcher} lead={lead} actions={actions} more={more} end={panel && <SidePanelToggle panel={panel} inline />}
+          initialPage={place?.page} onPageChange={tab ? (page, visiblePages) => panel.setMeta(tab, { page, visiblePages }) : undefined} />
         {live && target && (
           <FloatingBox>
             {linked ? (

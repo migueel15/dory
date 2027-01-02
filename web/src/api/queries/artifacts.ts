@@ -5,8 +5,8 @@ import { qk } from "./keys";
 
 export const useArtifacts = (filter: ArtifactFilter) =>
   useQuery({ queryKey: qk.artifacts(filter), queryFn: () => api.artifacts.list(filter), placeholderData: (previous) => previous });
-export const useThreadArtifacts = (thread: string) =>
-  useQuery({ queryKey: qk.artifacts("thread", thread), queryFn: () => api.artifacts.ofThread(thread) });
+export const useThreadArtifacts = (thread: string, enabled = true) =>
+  useQuery({ queryKey: qk.artifacts("thread", thread), queryFn: () => api.artifacts.ofThread(thread), enabled });
 export const useArtifactThreads = (id: string) =>
   useQuery({ queryKey: qk.artifacts("threads", id), queryFn: () => api.artifacts.threads(id) });
 export const useArtifact = (id: string) =>

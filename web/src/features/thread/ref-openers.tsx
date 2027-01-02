@@ -11,7 +11,7 @@ import { fileBuffers } from "../../lib/files/buffers";
 import { useProjectRefs } from "../github/project-refs";
 import { openInThreadBrowser } from "./browser-panel";
 import { fileRefPath } from "./file-ref-path";
-import { showPanelTab } from "./side-panel";
+import { showArtifactTab, showPanelTab } from "./side-panel";
 
 const noRefs: GithubRefs = { open: new Map() };
 
@@ -57,7 +57,7 @@ export function RefOpeners({ thread: t, panelThreadId, onOpen, children }: { thr
     latest.current?.();
   }, [openPdf, panelId, qc, t.id, t.project_id, t.worktree]);
   const openArtifact = useCallback((id: string) => {
-    showPanelTab(panelId, "artifacts", { artifact: id, full: false });
+    showArtifactTab(panelId, id);
     latest.current?.();
   }, [panelId]);
   const openPage = useCallback((url: string) => {

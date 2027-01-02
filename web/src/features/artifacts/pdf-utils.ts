@@ -3,7 +3,7 @@ import { api } from "../../api/client";
 import { uuid } from "../../components/ui";
 import { paletteColor } from "../../lib/palette";
 import { events, type PdfUploadStatus } from "../../lib/store";
-import { showPanelTab } from "../thread/side-panel";
+import { showArtifactTab } from "../thread/side-panel";
 
 let pdfjsPromise: Promise<typeof import("pdfjs-dist")> | null = null;
 
@@ -93,7 +93,7 @@ export async function uploadPdfArtifact(opts: {
       await api.artifacts.link(threadId, existing.id);
       const pages = (existing.metadata as { pages?: number } | undefined)?.pages;
       emit({ phase: "done", pages, extractedPages: pages, artifactId: existing.id });
-      showPanelTab(threadId, "artifacts", { artifact: existing.id, full: false, page: 1, visiblePages: [1] });
+      showArtifactTab(threadId, existing.id, { page: 1, visiblePages: [1] });
       return existing.id;
     }
     const buf = await file.arrayBuffer();
@@ -111,7 +111,7 @@ export async function uploadPdfArtifact(opts: {
       metadata: { blob, size, file_name: file.name, pages },
     });
     emit({ phase: "done", pages, extractedPages: pages, artifactId: created.id });
-    showPanelTab(threadId, "artifacts", { artifact: created.id, full: false, page: 1, visiblePages: [1] });
+    showArtifactTab(threadId, created.id, { page: 1, visiblePages: [1] });
     return created.id;
   } catch (err) {
     emit({ phase: "error", error: err instanceof Error ? err.message : String(err) });

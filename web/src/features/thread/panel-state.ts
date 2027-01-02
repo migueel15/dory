@@ -2,45 +2,63 @@
 export type TabKind = "reference" | "diff" | "plan" | "artifacts" | "files" | "device" | "browser" | "terminal" | "side";
 // A tab is a kind ("diff", "plan") or, for the kinds that allow several,
 // "kind:<id>"; per-tab data (a custom name, the chosen device) lives in meta.
-// full is an artifact in full screen, and back says it was opened from Artefactos.
-export type TabMeta = { name?: string; serial?: string; floating?: boolean; terminal?: string; artifact?: string; full?: boolean; back?: boolean; page?: number; visiblePages?: number[] };
-export type PanelState = { open: boolean; expanded?: boolean; tabs: string[]; active: string | null; meta: Record<string, TabMeta> };
+// "artifacts" is the list of the thread and "artifacts:<id>" an open artifact;
+// back says it was opened from Artefactos.
+export type TabMeta = { name?: string; serial?: string; floating?: boolean; terminal?: string; back?: boolean; page?: number; visiblePages?: number[] };
+// full is the tab of the artifact in full screen. It stays there when the agent
+// opens another tab, which waits behind it.
+export type PanelState = { open: boolean; expanded?: boolean; full?: string; tabs: string[]; active: string | null; meta: Record<string, TabMeta> };
 
-// fullArtifact is the artifact in full screen, if any. It stays there when the
-// agent opens another tab, which waits behind it.
-export const fullArtifact = (s: PanelState) => (s.meta.artifacts?.full && s.tabs.includes("artifacts") ? s.meta.artifacts.artifact : undefined);
-
-const withFull = (s: PanelState, full: boolean): PanelState => (s.meta.artifacts ? { ...s, meta: { ...s.meta, artifacts: { ...s.meta.artifacts, full } } } : s);
+export const artifactTab = (id: string) => `artifacts:${id}`;
+export const artifactOf = (tab?: string | null) => (tab?.startsWith("artifacts:") ? tab.slice("artifacts:".length) : undefined);
 
 // settle keeps a single full screen: an expanded panel with an artifact in
 // front is that artifact in full screen, never a wider panel.
 export function settle(s: PanelState): PanelState {
+  if (s.full && !s.tabs.includes(s.full)) return settle({ ...s, full: undefined });
   if (!s.open) return s;
-  if (fullArtifact(s)) return s.expanded ? s : { ...s, expanded: true };
-  return s.expanded && s.active === "artifacts" && s.meta.artifacts?.artifact ? withFull(s, true) : s;
+  if (s.full) return s.expanded ? s : { ...s, expanded: true };
+  return s.expanded && artifactOf(s.active) ? { ...s, full: s.active! } : s;
 }
 
 // front brings a tab the user asked for, adding it if needed. In full screen it
 // takes the place of what was there.
-export function front(s: PanelState, tab: string, meta?: TabMeta, expanded = !!s.expanded || !!fullArtifact(s)): PanelState {
-  const rest = withFull(s, false);
+export function front(s: PanelState, tab: string, meta?: TabMeta, expanded = !!s.expanded || !!s.full): PanelState {
   return settle({
-    ...rest, open: true, expanded, active: tab,
+    ...s, open: true, expanded, full: undefined, active: tab,
     tabs: s.tabs.includes(tab) ? s.tabs : [...s.tabs, tab],
-    meta: meta ? { ...rest.meta, [tab]: meta } : rest.meta,
+    meta: meta ? { ...s.meta, [tab]: { ...(artifactOf(tab) && s.meta[tab]), ...meta } } : s.meta,
   });
+}
+
+// swap turns a tab into another in the same place: the list into the artifact
+// chosen in it, and back. One that was already open is not repeated.
+export function swap(s: PanelState, from: string, to: string): PanelState {
+  const { [from]: _, ...meta } = s.meta;
+  const tabs = s.tabs.includes(to) ? s.tabs.filter((k) => k !== from) : s.tabs.map((k) => (k === from ? to : k));
+  return front({ ...s, tabs, meta }, to);
 }
 
 // toggleExpanded goes in and out of full screen; out of an artifact it is back in the panel.
 export function toggleExpanded(s: PanelState): PanelState {
-  if (fullArtifact(s)) {
-    const { back: _, ...artifacts } = s.meta.artifacts!;
-    return { ...s, open: true, expanded: false, active: "artifacts", meta: { ...s.meta, artifacts: { ...artifacts, full: false } } };
-  }
-  return settle({ ...s, expanded: s.open && !s.expanded });
+  if (!s.full) return settle({ ...s, expanded: s.open && !s.expanded });
+  const { back: _, ...meta } = s.meta[s.full] ?? {};
+  return { ...s, open: true, expanded: false, full: undefined, active: s.full, meta: { ...s.meta, [s.full]: meta } };
 }
 
 // toggleOpen opens the panel, or closes it with whatever it had in full screen.
 export function toggleOpen(s: PanelState): PanelState {
-  return s.open || fullArtifact(s) ? { ...withFull(s, false), open: false, expanded: false } : { ...s, open: true };
+  return s.open || s.full ? { ...s, open: false, expanded: false, full: undefined } : { ...s, open: true };
+}
+
+// upgrade reads a panel saved when it had a single tab for every artifact.
+export function upgrade(s: PanelState): PanelState {
+  const { artifact, full, ...meta } = (s.meta?.artifacts ?? {}) as TabMeta & { artifact?: string; full?: boolean };
+  if (!artifact) return s;
+  const tab = artifactTab(artifact);
+  const { artifacts: _, ...rest } = s.meta;
+  return {
+    ...s, full: full ? tab : undefined, active: s.active === "artifacts" ? tab : s.active,
+    tabs: s.tabs.map((k) => (k === "artifacts" ? tab : k)), meta: { ...rest, [tab]: meta },
+  };
 }

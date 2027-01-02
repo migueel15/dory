@@ -11,7 +11,7 @@ import { events } from "../../lib/store";
 import { storage, storageKeys } from "../../lib/storage";
 import { useMobile } from "../../lib/use-mobile";
 import { hasWindowClose } from "../../lib/window-close";
-import { front, fullArtifact, settle, toggleExpanded, toggleOpen, type PanelState, type TabKind, type TabMeta } from "./panel-state";
+import { artifactTab, front, settle, swap, toggleExpanded, toggleOpen, upgrade, type PanelState, type TabKind, type TabMeta } from "./panel-state";
 import { PanelSwitcher, type PanelTabs } from "./panel-switcher";
 
 export type { TabKind } from "./panel-state";
@@ -38,24 +38,25 @@ const MULTIPLE: TabKind[] = ["device", "terminal"];
 // Kinds whose view stays mounted while another tab is in front: a terminal keeps its screen and files keep their buffers.
 const KEEP_MOUNTED: TabKind[] = ["terminal", "files", "reference"];
 const read = (key: string): PanelState => {
-  try { const v = JSON.parse(storage.get(key) ?? "null"); return v && Array.isArray(v.tabs) ? settle({ ...empty, ...v, tabs: v.tabs.filter((k: string) => kindOf(k) in TAB_KINDS) }) : empty; } catch { return empty; }
+  try { const v = JSON.parse(storage.get(key) ?? "null"); return v && Array.isArray(v.tabs) ? settle(upgrade({ ...empty, ...v, tabs: v.tabs.filter((k: string) => kindOf(k) in TAB_KINDS) })) : empty; } catch { return empty; }
 };
 
 // showPanelTab opens the side panel of a thread on a tab from anywhere in the
 // interface, whether or not the thread is on screen. It keeps the full screen
 // the panel had unless expanded says otherwise.
-export function showPanelTab(threadId: string, kind: TabKind, meta?: TabMeta, expanded?: boolean) {
+export function showPanelTab(threadId: string, tab: string, meta?: TabMeta, expanded?: boolean) {
   const key = storageKeys.threadPanel(threadId);
-  try { storage.set(key, JSON.stringify(front(read(key), kind, meta, expanded))); } catch { /* per-viewer only */ }
+  try { storage.set(key, JSON.stringify(front(read(key), tab, meta, expanded))); } catch { /* per-viewer only */ }
   events.panelChanged.emit(key);
 }
+
+// showArtifactTab does it with an artifact, each in a tab of its own.
+export const showArtifactTab = (threadId: string, id: string, meta?: TabMeta, expanded?: boolean) => showPanelTab(threadId, artifactTab(id), meta, expanded);
 
 // showSideTab opens a conversation of another thread (a side chat or a
 // subagent) as a tab of the panel of threadId; the same one reuses its tab.
 export function showSideTab(threadId: string, conversation: string) {
-  const key = storageKeys.threadPanel(threadId);
-  try { storage.set(key, JSON.stringify(front(read(key), `side:${conversation}`))); } catch { /* per-viewer only */ }
-  events.panelChanged.emit(key);
+  showPanelTab(threadId, `side:${conversation}`);
 }
 
 // activeSideTab is the conversation in front in the panel of a thread, if any.
@@ -78,7 +79,6 @@ export function useSidePanel(threadId: string) {
   return {
     ...s,
     expanded: !!(s.open && s.expanded),
-    full: fullArtifact(s),
     toggle: () => update(toggleOpen),
     setOpen: (open: boolean) => update((s) => (s.open === open ? s : { ...s, open, expanded: open ? s.expanded : false })),
     toggleExpanded: () => update(toggleExpanded),
@@ -89,6 +89,9 @@ export function useSidePanel(threadId: string) {
       const tab = MULTIPLE.includes(kind) ? `${kind}:${Math.random().toString(36).slice(2, 8)}` : kind;
       update((s) => asked ? front(s, tab, meta) : ({ ...s, open: true, tabs: s.tabs.includes(tab) ? s.tabs : [...s.tabs, tab], active: tab, meta: meta ? { ...s.meta, [tab]: meta } : s.meta }));
     },
+    // showArtifact is show for the tab of an artifact the agent opens.
+    showArtifact: (id: string) => update((s) => ({ ...s, open: true, tabs: s.tabs.includes(artifactTab(id)) ? s.tabs : [...s.tabs, artifactTab(id)], active: artifactTab(id) })),
+    swap: (from: string, to: string) => update((s) => swap(s, from, to)),
     bring: (tab: string) => update((s) => front(s, tab)),
     focus: (tab: string) => update((s) => ({ ...s, active: tab, open: true })),
     reorder: (from: string, to: string) => update((s) => {
@@ -141,7 +144,7 @@ export function SidePanelToggle({ panel, inline = false }: { panel: SidePanelSta
 // can be created.
 // Below lg it covers the thread instead; progress, while a swipe moves it, is
 // how far it is open (0 to 1).
-export function SidePanel({ panel, threadId, render, available, onRename, onCloseTab, onPick, tabLabel, hints, progress = null }: PanelTabs & { panel: SidePanelState; threadId: string; render: (tab: string) => ReactNode; onRename?: (tab: string, name: string) => boolean; onCloseTab?: (tab: string) => void; progress?: number | null }) {
+export function SidePanel({ panel, threadId, render, available, onRename, onCloseTab, onPick, tabLabel, tabIcon, hints, progress = null }: PanelTabs & { panel: SidePanelState; threadId: string; render: (tab: string) => ReactNode; onRename?: (tab: string, name: string) => boolean; onCloseTab?: (tab: string) => void; progress?: number | null }) {
   const aside = useRef<HTMLElement>(null);
   // The content mounts on first open and then stays, so closing slides it out.
   const [opened, setOpened] = useState(panel.open);
@@ -212,6 +215,8 @@ export function SidePanel({ panel, threadId, render, available, onRename, onClos
     return () => observer.disconnect();
   }, [panel.tabs.length, width, shown]);
   const hasTabsScroll = tabsScroll.left || tabsScroll.right;
+  // A name that arrives later makes its tab wider and can push the active one out of view.
+  const names = panel.tabs.map((k) => tabLabel?.(k)).filter((n) => typeof n === "string").join("\n");
   useLayoutEffect(() => {
     const scrollActiveIntoView = () => {
       const el = tabsRef.current;
@@ -228,7 +233,7 @@ export function SidePanel({ panel, threadId, render, available, onRename, onClos
     scrollActiveIntoView();
     const raf = window.requestAnimationFrame(scrollActiveIntoView);
     return () => window.cancelAnimationFrame(raf);
-  }, [panel.active, panel.tabs.length, hasTabsScroll]);
+  }, [panel.active, panel.tabs.length, hasTabsScroll, names]);
   const scrollTabs = (dir: -1 | 1) => {
     tabsRef.current?.scrollBy({ left: dir * 160, behavior: "smooth" });
   };
@@ -328,12 +333,13 @@ export function SidePanel({ panel, threadId, render, available, onRename, onClos
       <div className={`flex min-h-0 min-w-0 flex-1 flex-col ${panel.expanded ? "" : "lg:border-l lg:border-slate-200 lg:dark:border-border"}`}>
       <div role="tablist" className={`flex h-[2.5625rem] shrink-0 items-center gap-1 border-b border-slate-200 px-2 pb-2 max-sm:h-[3.5625rem] max-sm:pl-0 dark:border-border lg:mt-2 ${panel.expanded ? "lg:pl-3" : ""} ${hasWindowClose ? "pr-28 sm:pr-32 lg:pr-[10.25rem]" : "pr-14 lg:pr-[5.75rem]"}`}>
         {/* In full screen the tabs fold into one button; phones, where the panel always covers the thread, keep them. */}
-        {panel.expanded && <div className="hidden min-w-0 lg:flex"><PanelSwitcher panel={panel} threadId={threadId} available={available} onPick={onPick} tabLabel={tabLabel} hints={hints} /></div>}
+        {panel.expanded && <div className="hidden min-w-0 lg:flex"><PanelSwitcher panel={panel} threadId={threadId} available={available} onPick={onPick} tabLabel={tabLabel} tabIcon={tabIcon} hints={hints} /></div>}
         {/* Many tabs scroll sideways instead of squeezing each other or pushing + out. */}
         {panel.tabs.length > 0 && (
         <div ref={tabsRef} onScroll={syncTabsScroll} className={`relative flex min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${panel.expanded ? "lg:hidden" : ""}`}>
         {panel.tabs.map((k, index) => {
           const isDragged = drag?.tab === k;
+          const label = tabLabel?.(k) ?? panel.label(k);
           let tx = 0;
           if (drag) {
             if (isDragged) tx = drag.offset;
@@ -353,9 +359,9 @@ export function SidePanel({ panel, threadId, render, available, onRename, onClos
                 onBlur={(e) => { const name = e.target.value.trim(); if (name && !onRename?.(k, name)) panel.setMeta(k, { name }); setRenaming(null); }}
                 onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") setRenaming(null); }} />
             ) : (
-              <button type="button" role="tab" aria-selected={panel.active === k} onClick={() => panel.focus(k)} onDoubleClick={() => MULTIPLE.includes(kindOf(k)) && setRenaming(k)} className="flex min-w-0 items-center gap-1.5 py-1 pl-2.5 pr-1 max-sm:h-full max-sm:pl-3.5">{TAB_KINDS[kindOf(k)].icon}<span className="max-w-[12rem] truncate">{tabLabel?.(k) ?? panel.label(k)}</span>{kindOf(k) === "terminal" && <Unseen threadId={threadId} tab={k} />}{kindOf(k) === "files" && <DirtyFilesDot threadId={threadId} />}</button>
+              <button type="button" role="tab" aria-selected={panel.active === k} onClick={() => panel.focus(k)} onDoubleClick={() => MULTIPLE.includes(kindOf(k)) && setRenaming(k)} className="flex min-w-0 items-center gap-1.5 py-1 pl-2.5 pr-1 max-sm:h-full max-sm:pl-3.5">{tabIcon?.(k) ?? TAB_KINDS[kindOf(k)].icon}<span className="max-w-[12rem] truncate">{label}</span>{kindOf(k) === "terminal" && <Unseen threadId={threadId} tab={k} />}{kindOf(k) === "files" && <DirtyFilesDot threadId={threadId} />}</button>
             )}
-            <button type="button" data-close-tab onClick={() => { onCloseTab?.(k); panel.close(k); }} aria-label={`Cerrar ${panel.label(k)}`} className="mr-1 grid size-5 max-sm:size-8 place-items-center opacity-60 hover:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-60 [@media(hover:hover)]:group-focus-within:opacity-60 [@media(hover:hover)]:hover:opacity-100"><Icon icon={X} className="size-3 max-sm:size-3.5" /></button>
+            <button type="button" data-close-tab onClick={() => { onCloseTab?.(k); panel.close(k); }} aria-label={`Cerrar ${typeof label === "string" ? label : panel.label(k)}`} className="mr-1 grid size-5 max-sm:size-8 place-items-center opacity-60 hover:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-60 [@media(hover:hover)]:group-focus-within:opacity-60 [@media(hover:hover)]:hover:opacity-100"><Icon icon={X} className="size-3 max-sm:size-3.5" /></button>
           </div>
           );
         })}

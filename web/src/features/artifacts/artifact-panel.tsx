@@ -9,12 +9,11 @@ import { useArtifacts,useThreadArtifacts } from "../../api/queries/artifacts";
 import { useCall } from "../../api/queries/hooks";
 import { qk } from "../../api/queries/keys";
 import { Button,ErrorText,Input,iconButton } from "../../components/ui";
+import { artifactOf,artifactTab } from "../thread/panel-state";
 import type { SidePanelState } from "../thread/side-panel";
 import { ArtifactActionScope } from "./artifact-actions";
 import { ArtifactBody } from "./artifact-body";
 import { uploadPdfArtifact } from "./pdf-utils";
-
-const TAB = "artifacts";
 
 // NewThreadWithArtifact starts over with a clean context on the same artifact.
 function NewThreadWithArtifact({ id }: { id: string }) {
@@ -25,16 +24,17 @@ function NewThreadWithArtifact({ id }: { id: string }) {
   );
 }
 
-// ArtifactsPanel is the tab of a thread: its linked artifacts, or the one open.
-export function ArtifactsPanel({ threadId, projectId, panel }: { threadId: string; projectId: string | null; panel: SidePanelState }) {
+// ArtifactsPanel is a tab with an artifact or, without one, the list of those
+// linked to the thread, which turns into the one chosen.
+export function ArtifactsPanel({ tab, threadId, projectId, panel }: { tab: string; threadId: string; projectId: string | null; panel: SidePanelState }) {
   const qc = useQueryClient();
   const linked = useThreadArtifacts(threadId);
   const [adding, setAdding] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [uploadErr, setUploadErr] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
-  const selected = panel.meta[TAB]?.artifact;
-  const open = (artifact?: string) => panel.setMeta(TAB, { artifact, full: false });
+  const selected = artifactOf(tab);
+  const open = (artifact?: string) => panel.swap(tab, artifact ? artifactTab(artifact) : "artifacts");
   const refresh = () => qc.invalidateQueries({ queryKey: qk.artifacts() });
   const unlink = useCall((id: string) => api.artifacts.unlink(threadId, id), { onSuccess: () => { open(); return refresh(); } });
 
@@ -63,7 +63,7 @@ export function ArtifactsPanel({ threadId, projectId, panel }: { threadId: strin
     </>;
     return <ArtifactActionScope key={selected} threadId={threadId}>
       <ArtifactBody id={selected} kind={knownKind} threadId={threadId} lead={lead} actions={actions}
-        initialPage={panel.meta[TAB]?.page ?? 1} onPageChange={(page, visiblePages) => panel.setMeta(TAB, { page, visiblePages })} />
+        initialPage={panel.meta[tab]?.page ?? 1} onPageChange={(page, visiblePages) => panel.setMeta(tab, { page, visiblePages })} />
     </ArtifactActionScope>;
   }
   return (
