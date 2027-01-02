@@ -12,6 +12,8 @@ export const messages: Record<string, Text> = {
   "node.restarted": "El nodo se reinició mientras el agente trabajaba; el turno se interrumpió.",
   "node.restarted_waiting": "El nodo se reinició mientras el agente esperaba una respuesta; el turno se interrumpió.",
   "context.cleared": "Contexto limpiado",
+  "captain.promoted": "Hilo promovido a capitán.",
+  "captain.demoted": "Rol de capitán desactivado.",
   "model.change_failed": (p) => `No se pudo cambiar el modelo: ${p.error ?? ""}`,
   "question.title": "Pregunta",
   // Failed states the backend reports with a code and a technical detail.

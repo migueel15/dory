@@ -1,5 +1,5 @@
 // The side panel of a thread as plain data: its tabs and how much room they take.
-export type TabKind = "reference" | "diff" | "plan" | "artifacts" | "files" | "device" | "browser" | "terminal" | "side";
+export type TabKind = "reference" | "diff" | "plan" | "artifacts" | "files" | "device" | "browser" | "terminal" | "side" | "crew";
 // A tab is a kind ("diff", "plan") or, for the kinds that allow several,
 // "kind:<id>"; per-tab data (a custom name, the chosen device) lives in meta.
 // "artifacts" is the list of the thread and "artifacts:<id>" an open artifact;
