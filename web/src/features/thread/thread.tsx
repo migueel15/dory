@@ -6,7 +6,7 @@ import { ArrowBendLeftUp,CaretDown,ChatCircle,Circle,CircleNotch,ClockCounterClo
 import { Icon } from "../../components/icon";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate,useParams } from "@tanstack/react-router";
-import { Suspense,lazy,useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState,type RefObject } from "react";
+import { Suspense,lazy,useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState,type RefObject ,useReducer} from "react";
 import { ApiError, type Message } from "../../api/client";
 import { useThreadLive } from "../../api/live";
 import { useNodeProviders,useProjects,useThreadView } from "../../api/queries/hooks";
@@ -63,7 +63,8 @@ import { CaptainPill } from "./captain-pill";
 import { CaptainCrewPanel } from "./captain-crew-panel";
 import { CaptainRequests } from "./captain-requests";
 import { CaptainWorkerBar } from "./captain-bars";
-import { ThreadInfo,headerButton } from "./thread-info";
+import { ThreadInfo,headerButton,headerCardHeight } from "./thread-info";
+import { headerCards } from "./header-cards";
 import { useThreadMenu } from "./thread-menu";
 
 // tiptap and xterm load only when a plan or a terminal tab is shown.
@@ -276,7 +277,7 @@ function TaskCard({ threadId, taskId, open, setOpen, popup }: { threadId: string
     <div ref={wrap} className="shrink-0">
       <button type="button" onClick={() => setOpen(!open)} title="Ver la tarea" aria-label="Ver la tarea" aria-expanded={open} className={headerButton(open)}><Icon icon={Kanban} className="size-4 max-sm:size-5" /></button>
       {open && (
-        <div ref={card} className="popup notif-in fixed z-30 max-h-[calc(100dvh-7rem)] max-sm:max-h-[calc(100dvh_-_var(--safe-top)_-_var(--tabbar)_-_4.5rem)] w-[min(24rem,calc(100vw-1rem))] overflow-y-auto p-4">
+        <div ref={card} className={`popup notif-in fixed z-30 ${headerCardHeight} w-[min(24rem,calc(100vw-1rem))] overflow-y-auto p-4`}>
           <TaskDetail key={taskId} id={taskId} threadId={threadId} layout="side" onClose={() => setOpen(false)} />
         </div>
       )}
@@ -337,18 +338,24 @@ function Header({ threadId, panel, showInternal, setShowInternal }: { threadId: 
   // On phones it is a pop-up: it starts closed and leaves the remembered state alone.
   const taskKey = storageKeys.threadTask(threadId);
   const readTask = () => { try { return !mobile && storage.get(taskKey) === "1"; } catch { return false; } };
-  const [taskOpen, setTaskOpenState] = useState(readTask);
-  useEffect(() => setTaskOpenState(readTask()), [taskKey, mobile]); // eslint-disable-line react-hooks/exhaustive-deps
-  const setTaskOpen = useCallback((v: boolean) => { setTaskOpenState(v); if (mobile) return; try { if (v) storage.set(taskKey, "1"); else storage.remove(taskKey); } catch { /* per-viewer only */ } }, [taskKey, mobile]);
   // The captain pop-up, the task card and the details card show one at a time.
-  const [captainOpen, setCaptainOpenState] = useState(false);
-  const setCaptainOpen = useCallback((v: boolean) => { setCaptainOpenState(v); if (v) setTaskOpen(false); }, [setTaskOpen]);
+  const [cards, dispatch] = useReducer(headerCards, null, () => ({ task: readTask(), captain: false }));
+  useEffect(() => dispatch({ type: "restore", task: readTask() }), [taskKey, mobile]); // eslint-disable-line react-hooks/exhaustive-deps
+  const rememberTask = useCallback((v: boolean) => { if (mobile) return; try { if (v) storage.set(taskKey, "1"); else storage.remove(taskKey); } catch { /* per-viewer only */ } }, [taskKey, mobile]);
+  const setTaskOpen = useCallback((v: boolean) => { dispatch({ type: "task", open: v }); rememberTask(v); }, [rememberTask]);
+  const setCaptainOpen = useCallback((v: boolean) => { dispatch({ type: "captain", open: v }); if (v) rememberTask(false); }, [rememberTask]);
+  const taskOpen = cards.task, captainOpen = cards.captain;
   const captain = isCaptain(t);
+  // Beside an open panel there may be no room for the words of the captain pill.
+  const [titleRef, narrowTitle] = useNarrow(304);
   const saveTitle = () => { setEditing(false); menu.renameTo(title); };
   const renameForm = (
     <form className="min-w-0 flex-1" onSubmit={(e) => { e.preventDefault(); saveTitle(); }}>
       <input autoFocus value={title} aria-label="Título del hilo" onChange={(e) => setTitle(e.target.value)} onFocus={(e) => e.currentTarget.select()} onBlur={saveTitle} onKeyDown={(e) => { if (e.key === "Escape") { setTitle(t?.title ?? ""); setEditing(false); } }} className="-mx-1.5 w-full rounded border-0 bg-black/5 px-1.5 py-0.5 font-semibold outline-none ring-0 focus:outline-none focus:ring-0 dark:bg-white/10" />
     </form>
+  );
+  const titleHeading = t && (
+    <h1 className={`min-w-0 cursor-text truncate font-semibold ${captain ? "" : "flex-1"}`} title={`${t.title} · doble clic para renombrar`} onDoubleClick={() => { setTitle(t.title); setEditing(true); }} onContextMenu={menu.open}><AnimatedTitle id={t.id} text={t.title || "Hilo"} /></h1>
   );
   // On phones the header has no title: it opens the details card, with the menu of the thread.
   const heading = mobile && t && (
@@ -402,19 +409,19 @@ function Header({ threadId, panel, showInternal, setShowInternal }: { threadId: 
         <span className="min-w-0 flex-1" />
       ) : mobile ? (
         <><h1 className="sr-only">{t.title || "Hilo"}</h1><div className="flex min-w-0 flex-1 justify-center">{captain && <CaptainPill threadId={threadId} status={t.captain_status} open={captainOpen} setOpen={setCaptainOpen} showInternal={showInternal} setShowInternal={setShowInternal} onOpenCrew={() => showPanelTab(threadId, "crew")} />}</div></>
-      ) : editing ? renameForm : (
-        <h1 className={`min-w-0 cursor-text truncate font-semibold ${captain ? "" : "flex-1"}`} title={`${t.title} · doble clic para renombrar`} onDoubleClick={() => { setTitle(t.title); setEditing(true); }} onContextMenu={menu.open}><AnimatedTitle id={t.id} text={t.title || "Hilo"} /></h1>
-      )}
-      {t && captain && !mobile && <>
-        <CaptainPill threadId={threadId} status={t.captain_status} open={captainOpen} setOpen={setCaptainOpen} showInternal={showInternal} setShowInternal={setShowInternal} onOpenCrew={() => showPanelTab(threadId, "crew")} />
-        {!editing && <span className="min-w-0 flex-1" />}
-      </>}
+      ) : captain ? (
+        // The title gives way to the pill, which never shrinks over the buttons.
+        <div ref={titleRef} className="flex min-w-12 flex-1 items-center gap-2">
+          {editing ? renameForm : titleHeading}
+          <CaptainPill threadId={threadId} status={t.captain_status} compact={narrowTitle} open={captainOpen} setOpen={setCaptainOpen} showInternal={showInternal} setShowInternal={setShowInternal} onOpenCrew={() => showPanelTab(threadId, "crew")} />
+        </div>
+      ) : editing ? renameForm : titleHeading}
       {chat && !mobile && <Badge><span className="inline-flex items-center gap-1"><Icon icon={ChatCircle} className="size-3" />Chat</span></Badge>}
       {mobile ? null : t?.side_of ? <SideOrigin id={t.id} hostId={t.side_of} /> : t?.origin_id && !t?.parent_id && <ParentLink parentId={t.origin_id} origin />}
       <div className={mobile ? "popup pointer-events-auto flex h-12 shrink-0 items-center rounded-full" : "contents"}>
-      {features.tasks && t?.task_id && <TaskCard threadId={threadId} taskId={t.task_id} open={taskOpen} setOpen={(v) => { setTaskOpen(v); if (v) setCaptainOpenState(false); }} popup={panel.open || mobile} />}
+      {features.tasks && t?.task_id && <TaskCard threadId={threadId} taskId={t.task_id} open={taskOpen} setOpen={setTaskOpen} popup={panel.open || mobile} />}
       {t ? (
-        <ThreadInfo t={t} heading={heading} popup={panel.open} hidden={(!!t.task_id && taskOpen) || captainOpen} onOpen={() => { setTaskOpen(false); setCaptainOpenState(false); }} diff={panel.open && panel.active === "diff"} toggleDiff={() => { if (panel.open && panel.active === "diff") panel.toggle(); else { setTurnFilter(threadId, null); panel.show("diff"); } }} />
+        <ThreadInfo t={t} heading={heading} popup={panel.open} hidden={(!!t.task_id && taskOpen) || captainOpen} onOpen={() => { setTaskOpen(false); setCaptainOpen(false); }} diff={panel.open && panel.active === "diff"} toggleDiff={() => { if (panel.open && panel.active === "diff") panel.toggle(); else { setTurnFilter(threadId, null); panel.show("diff"); } }} />
       ) : (
         <button type="button" disabled aria-label="Detalles del hilo" className={`${headerButton(false)} shrink-0`}><Icon icon={Info} className="size-4 max-sm:size-5" /></button>
       )}
@@ -448,6 +455,21 @@ function SideOrigin({ id, hostId }: { id: string; hostId: string }) {
       <button type="button" {...open({ id, side_of: hostId }, "panel")} className="shrink-0 rounded px-1.5 py-0.5 text-xs text-slate-500 hover:bg-slate-100 dark:text-muted dark:hover:bg-raised">Abrir en el panel</button>
     </>
   );
+}
+
+// useNarrow tells whether the element it is given to is narrower than width px.
+function useNarrow(width: number) {
+  const [el, setEl] = useState<HTMLElement | null>(null);
+  const [narrow, setNarrow] = useState(false);
+  useLayoutEffect(() => {
+    if (!el) return;
+    const measure = () => setNarrow(el.clientWidth < width);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [el, width]);
+  return [setEl, narrow] as const;
 }
 
 export function StatusDot({ status }: { status: string }) {

@@ -5,6 +5,7 @@ import {
   canAssignToCaptain,
   canBeCaptain,
   captainCrewSummary,
+  captainPillCount,
   captainPillLabel,
   filterCaptainMessages,
   groupCaptainCrew,
@@ -112,4 +113,11 @@ test("captainPillLabel keeps the most urgent part of the summary", () => {
   assert.equal(captainPillLabel({ line: "1 te necesita · 2 en curso" }), "1 te necesita");
   assert.equal(captainPillLabel({ line: "2 en curso" }), "2 en curso");
   assert.equal(captainPillLabel({ line: "Sin tripulación" }), "Sin tripulación");
+});
+
+test("captainPillCount keeps the number of the most urgent part", () => {
+  assert.equal(captainPillCount({ needsYou: 1, working: 2, total: 5 }), "1");
+  assert.equal(captainPillCount({ needsYou: 0, working: 2, total: 5 }), "2");
+  assert.equal(captainPillCount({ needsYou: 0, working: 0, total: 5 }), "5");
+  assert.equal(captainPillCount({ needsYou: 0, working: 0, total: 0 }), "");
 });
