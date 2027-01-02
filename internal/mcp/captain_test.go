@@ -30,6 +30,27 @@ func TestCaptainCatalogVisibility(t *testing.T) {
 	}
 
 	captainTools := listTools(cat.fullServer(toolindex.ModeCaptain))
+	captainByName := make(map[string]*sdk.Tool, len(captainTools))
+	for _, tool := range captainTools {
+		captainByName[tool.Name] = tool
+	}
+	for _, core := range []string{
+		"captain_message_user",
+		"captain_status_update",
+		"captain_thread",
+		"captain_answer_request",
+		"captain_instructions_read",
+		"captain_instructions_update",
+		"subagent_spawn",
+	} {
+		tool := captainByName[core]
+		if tool == nil {
+			t.Fatalf("ModeCaptain missing core tool %q", core)
+		}
+		if tool.Meta["anthropic/alwaysLoad"] != true || tool.Meta["antigravity/alwaysLoad"] != true {
+			t.Errorf("ModeCaptain core tool %q missing alwaysLoad meta: %+v", core, tool.Meta)
+		}
+	}
 	for _, want := range []string{
 		"captain_message_user",
 		"captain_status_update",

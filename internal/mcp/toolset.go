@@ -205,7 +205,7 @@ type toolDef struct {
 	scopes      toolindex.Scope
 	core        bool
 	description string
-	register    func(*sdk.Server)
+	register    func(*sdk.Server, bool)
 	call        func(context.Context, json.RawMessage) (*sdk.CallToolResult, error)
 }
 
@@ -243,9 +243,9 @@ func add[I any](ts *toolset, name, description string, fn func(context.Context, 
 		core:        coreTools[name],
 		description: description,
 	}
-	def.register = func(server *sdk.Server) {
+	def.register = func(server *sdk.Server, alwaysLoad bool) {
 		tool := &sdk.Tool{Name: name, Description: description}
-		if def.core {
+		if alwaysLoad {
 			tool.Meta = sdk.Meta{
 				"anthropic/alwaysLoad":   true,
 				"antigravity/alwaysLoad": true,
@@ -370,7 +370,7 @@ func (c *catalog) fullServer(mode toolindex.Mode) *sdk.Server {
 	srv := newServer()
 	for _, def := range c.ts.defs {
 		if def.scopes.Allows(mode) {
-			def.register(srv)
+			def.register(srv, def.isCore(mode))
 		}
 	}
 	return srv
@@ -382,7 +382,7 @@ func (c *catalog) coreServer(mode toolindex.Mode) *sdk.Server {
 	srv := newServer()
 	for _, def := range c.ts.defs {
 		if def.isCore(mode) && def.scopes.Allows(mode) {
-			def.register(srv)
+			def.register(srv, true)
 		}
 	}
 	return srv
@@ -395,7 +395,7 @@ func (c *catalog) extraServer(mode toolindex.Mode) *sdk.Server {
 	srv := newServer()
 	for _, def := range c.ts.defs {
 		if !def.isCore(mode) && def.scopes.Allows(mode) {
-			def.register(srv)
+			def.register(srv, false)
 		}
 	}
 	return srv
@@ -405,7 +405,7 @@ func (c *catalog) deferredServer(mode toolindex.Mode) *sdk.Server {
 	srv := newServer()
 	for _, def := range c.ts.defs {
 		if def.isCore(mode) && def.scopes.Allows(mode) {
-			def.register(srv)
+			def.register(srv, true)
 		}
 	}
 	c.addMeta(srv, mode)
@@ -417,7 +417,7 @@ func (c *catalog) deferredServer(mode toolindex.Mode) *sdk.Server {
 func (ts *toolset) entries() []toolindex.Entry {
 	srv := newServer()
 	for _, def := range ts.defs {
-		def.register(srv)
+		def.register(srv, def.core)
 	}
 	schemas := make(map[string]*sdk.Tool, len(ts.defs))
 	for _, tool := range listTools(srv) {
