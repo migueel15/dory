@@ -179,13 +179,13 @@ export function ThreadIndex({ messages, scroller, onJump }: { messages: Message[
             <button key={n.id} data-mark={n.id} type="button" tabIndex={on ? 0 : -1} aria-label={block ? `${n.label}, ${n.turns.length} mensajes` : n.question} aria-current={on || undefined}
               onPointerEnter={() => point(n.id)} onClick={() => block ? unfold(n) : onJump(n.anchor)}
               className={`flex max-h-4 min-h-0 w-full flex-1 items-center pl-1.5 outline-none ${i === firstTurn && i > 0 ? "mt-2" : ""}`}>
-              <span style={{ width }} className={`rounded-full transition-[width,background-color] duration-200 ease-out motion-reduce:transition-none ${block ? "h-1" : "h-0.5"} ${on ? "bg-accent dark:bg-accent-text" : hot ? "bg-slate-700 dark:bg-text" : "bg-slate-400/80 dark:bg-muted/60"}`} />
+              <span style={{ width }} className={`rounded-full transition-[width,background-color] duration-200 ease-out motion-reduce:transition-none ${block ? "h-1" : "h-0.5"} ${on ? "bg-accent-mark dark:bg-accent-text" : hot ? "bg-slate-700 dark:bg-text" : "bg-slate-400/80 dark:bg-muted/60"}`} />
             </button>
           );
         })}
       </div>
       {open && (
-        <div ref={panel} className="index-in ml-1.5 flex max-h-full self-start w-80 max-w-[calc(100vw-4rem)] flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg dark:border-border-strong dark:bg-surface">
+        <div ref={panel} className="popup index-in ml-1.5 flex max-h-full self-start w-80 max-w-[calc(100vw-4rem)] flex-col overflow-hidden">
           <div className="flex shrink-0 items-baseline justify-between px-3.5 pb-1.5 pt-2.5 text-xs text-slate-500 dark:text-muted">
             <span className="font-medium">Índice</span>
             <span className="tabular-nums">{turns.find((t) => t.id === current)?.n ?? turns.length} de {turns.length}</span>
@@ -207,7 +207,7 @@ function Rows(props: RowsProps) {
   const pad = { paddingLeft: `${0.5 + depth * 0.875}rem` };
   return <>{nodes.map((n) => {
     const on = turnsOf(n).some((t) => t.id === current);
-    const look = "relative flex w-full scroll-my-1 rounded-lg pr-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-accent";
+    const look = "relative flex w-full scroll-my-1 rounded-lg pr-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-accent-mark";
     if (!isGroup(n)) return (
       <button key={n.id} type="button" data-row={n.id} style={pad} aria-current={on || undefined} onPointerEnter={() => onPoint(n.id)} onClick={() => onJump(n.anchor)} className={`${look} items-baseline gap-2 py-1.5`}>
         <span className="min-w-0 flex-1">

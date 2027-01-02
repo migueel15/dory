@@ -135,7 +135,7 @@ export function LegacyStep({ run }: { run: Message[] }) {
         className="flex min-h-6 w-full min-w-0 items-center gap-2 text-left hover:text-slate-900 dark:hover:text-white">
         {bad ? <Icon icon={XCircle} className="size-4 shrink-0 text-danger-text" /> : icon}
         <span className={`min-w-0 flex-1 truncate ${live ? "shimmer-text" : ""} ${bad ? "text-danger-text" : ""}`}>{line}</span>
-        {run.length > 1 && <span className="shrink-0 text-[0.6875rem] tabular-nums opacity-60">{run.length}</span>}
+        {run.length > 1 && <span className="shrink-0 text-[0.6875rem] tabular-nums">{run.length}</span>}
       </button>
       {open && (
         <div className="mb-1 ml-6 mt-1 space-y-1.5">
@@ -420,7 +420,7 @@ function ReasoningGroup({ items, isLive }: { items: Message[]; isLive: boolean }
         className="flex min-h-6 w-full min-w-0 items-center gap-2 text-left hover:text-slate-900 dark:hover:text-white">
         <Icon icon={Brain} className="size-4 shrink-0" />
         <span className={`min-w-0 flex-1 truncate ${isLive ? "shimmer-text" : ""}`}>{label}</span>
-        {!isLive && time && <span className="shrink-0 text-[0.6875rem] tabular-nums opacity-60">{time}</span>}
+        {!isLive && time && <span className="shrink-0 text-[0.6875rem] tabular-nums">{time}</span>}
         {open ? <Icon icon={CaretDown} className="size-3 shrink-0 opacity-70" /> : <Icon icon={CaretRight} className="size-3 shrink-0 opacity-70" />}
       </button>
       {open && <ReasoningScroll items={items} />}
@@ -459,9 +459,9 @@ function ActionGroup({ items, isLive }: { items: Message[]; isLive: boolean }) {
         {icon}
         <span className={`min-w-0 flex-1 truncate ${active ? "shimmer-text" : ""} ${!active && hasError ? "text-danger-text" : ""}`}>{label}</span>
         {active && items.length > 1 && (
-          <span className="shrink-0 text-[0.6875rem] tabular-nums opacity-60">{items.length}</span>
+          <span className="shrink-0 text-[0.6875rem] tabular-nums">{items.length}</span>
         )}
-        {!active && time && <span className="shrink-0 text-[0.6875rem] tabular-nums opacity-60">{time}</span>}
+        {!active && time && <span className="shrink-0 text-[0.6875rem] tabular-nums">{time}</span>}
         {open ? <Icon icon={CaretDown} className="size-3 shrink-0 opacity-70" /> : <Icon icon={CaretRight} className="size-3 shrink-0 opacity-70" />}
       </button>
       {open && (
@@ -575,7 +575,7 @@ export function WorkedBlock({
         <span className="shrink-0 font-medium tabular-nums">{summary}</span>
         {open ? <Icon icon={CaretDown} className="size-3 shrink-0 opacity-70" /> : <Icon icon={CaretRight} className="size-3 shrink-0 opacity-70" />}
         <span className="flex-1" />
-        {time && <span className="shrink-0 text-[0.6875rem] tabular-nums opacity-60">{time}</span>}
+        {time && <span className="shrink-0 text-[0.6875rem] tabular-nums">{time}</span>}
       </button>
       <div className="mt-1 h-px w-full bg-slate-200 dark:bg-border" />
       {open && blocks.length > 0 && <div className="mt-1.5 space-y-1.5">{blocks.map(renderBlock)}</div>}

@@ -66,8 +66,8 @@ function Dialog({ message, action, danger = true, onCancel, onAccept, children }
   }, []);
   const { title, text } = split(message, action);
   return (
-    <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/40 p-2 sm:p-4" onClick={onCancel}>
-      <div role="alertdialog" aria-modal="true" aria-label={title} className="notif-in w-full max-w-sm rounded-xl border border-slate-200 bg-white p-5 shadow-xl dark:border-border dark:bg-surface" onClick={(e) => e.stopPropagation()}>
+    <div className="safe-area fixed inset-0 z-[110] flex items-center justify-center bg-black/40 p-2 sm:p-4" onClick={onCancel}>
+      <div role="alertdialog" aria-modal="true" aria-label={title} className="notif-in w-full max-w-sm rounded-xl border border-slate-200 bg-white p-5 shadow-xl dark:border-border-strong dark:bg-surface" onClick={(e) => e.stopPropagation()}>
         <h2 className="wrap-break-word text-base font-semibold">{title}</h2>
         {text && <p className="mt-1.5 whitespace-pre-line wrap-break-word text-sm text-slate-600 dark:text-text-secondary">{text}</p>}
         {children}
@@ -92,7 +92,7 @@ function ConfirmOptionDialog({ message, optionLabel, action, defaultChecked, don
   return (
     <Dialog message={message} action={action} onCancel={() => done(null)} onAccept={() => done({ checked })}>
       <label className="mt-4 flex cursor-pointer items-center gap-2 text-sm text-slate-700 dark:text-text-secondary">
-        <input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} className="size-4 accent-accent" />
+        <input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} className="size-4 accent-accent-mark" />
         <span>{optionLabel}</span>
       </label>
     </Dialog>
@@ -113,12 +113,12 @@ function PromptDialog({
   }, [done]);
   const submit = () => { const v = value.trim(); if (v) done(v); };
   return (
-    <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/40 p-2 sm:p-4" onClick={() => done(null)}>
+    <div className="safe-area fixed inset-0 z-[110] flex items-center justify-center bg-black/40 p-2 sm:p-4" onClick={() => done(null)}>
       <form
         role="dialog"
         aria-modal="true"
         aria-label={message}
-        className="w-full max-w-sm space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-xl dark:border-border dark:bg-surface"
+        className="w-full max-w-sm space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-xl dark:border-border-strong dark:bg-surface"
         onClick={(e) => e.stopPropagation()}
         onSubmit={(e) => { e.preventDefault(); submit(); }}
       >

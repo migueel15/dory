@@ -18,7 +18,6 @@ import { closeBrackets, closeBracketsKeymap } from "@codemirror/autocomplete";
 import {
   HighlightStyle,
   bracketMatching,
-  defaultHighlightStyle,
   foldGutter,
   foldKeymap,
   indentOnInput,
@@ -137,10 +136,10 @@ function gitGutterExtension(original: string) {
         borderRadius: "0",
       },
       ".cm-gitGutter-added": {
-        backgroundColor: "#22c55e",
+        backgroundColor: "var(--color-success)",
       },
       ".cm-gitGutter-modified": {
-        backgroundColor: "#38bdf8",
+        backgroundColor: "var(--color-info)",
       },
       ".cm-gitGutter-deleted": {
         position: "absolute",
@@ -151,7 +150,7 @@ function gitGutterExtension(original: string) {
         borderRadius: "0",
         borderTop: "3px solid transparent",
         borderBottom: "3px solid transparent",
-        borderLeft: "4px solid #f43f5e",
+        borderLeft: "4px solid var(--color-danger)",
       },
     }),
   ];
@@ -175,7 +174,7 @@ const markedLines = [
     },
     provide: (field) => EditorView.decorations.from(field),
   }),
-  EditorView.baseTheme({ ".cm-line.cm-markedLine": { backgroundColor: "rgba(234, 179, 8, 0.18)" } }),
+  EditorView.baseTheme({ ".cm-line.cm-markedLine": { backgroundColor: "color-mix(in srgb, var(--color-warning) 18%, transparent)" } }),
 ];
 
 const doryLightTheme = EditorView.theme(
@@ -184,16 +183,16 @@ const doryLightTheme = EditorView.theme(
       height: "100%",
       fontSize: "13px",
       backgroundColor: "transparent",
-      color: "#0f172a",
+      color: "var(--color-slate-900)",
     },
     ".cm-scroller": {
-      fontFamily: "var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace)",
+      fontFamily: "var(--font-mono)",
       lineHeight: "1.5",
     },
     ".cm-gutters": {
-      backgroundColor: "#ffffff",
-      borderRight: "1px solid #e2e8f0",
-      color: "#64748b",
+      backgroundColor: "var(--color-white)",
+      borderRight: "1px solid var(--color-slate-200)",
+      color: "var(--color-slate-500)",
       zIndex: "2",
     },
     ".cm-lineNumbers .cm-gutterElement": {
@@ -206,58 +205,58 @@ const doryLightTheme = EditorView.theme(
       width: "12px",
     },
     ".cm-lineNumbers .cm-gutterElement:hover": {
-      color: "#0f172a",
+      color: "var(--color-slate-900)",
     },
     ".cm-activeLineGutter": {
-      backgroundColor: "rgba(148, 163, 184, 0.14)",
+      backgroundColor: "color-mix(in srgb, var(--color-slate-400) 14%, transparent)",
     },
     ".cm-activeLine": {
-      backgroundColor: "rgba(148, 163, 184, 0.08)",
+      backgroundColor: "color-mix(in srgb, var(--color-slate-400) 8%, transparent)",
     },
     ".cm-cursor, .cm-dropCursor": {
-      borderLeftColor: "#0f172a",
+      borderLeftColor: "var(--color-slate-900)",
     },
     "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection": {
-      backgroundColor: "rgba(94, 106, 210, 0.2)",
+      backgroundColor: "color-mix(in srgb, var(--color-accent-mark) 20%, transparent)",
     },
     ".cm-selectionMatch": {
-      backgroundColor: "rgba(94, 106, 210, 0.15)",
+      backgroundColor: "color-mix(in srgb, var(--color-accent-mark) 15%, transparent)",
     },
     ".cm-searchMatch": {
-      backgroundColor: "rgba(245, 158, 11, 0.25)",
-      outline: "1px solid rgba(217, 119, 6, 0.45)",
+      backgroundColor: "color-mix(in srgb, var(--color-warning) 25%, transparent)",
+      outline: "1px solid color-mix(in srgb, var(--color-warning) 45%, transparent)",
     },
     ".cm-searchMatch.cm-searchMatch-selected": {
-      backgroundColor: "rgba(245, 158, 11, 0.45)",
+      backgroundColor: "color-mix(in srgb, var(--color-warning) 45%, transparent)",
     },
     ".cm-foldPlaceholder": {
-      backgroundColor: "#f1f5f9",
-      border: "1px solid #cbd5e1",
-      color: "#64748b",
+      backgroundColor: "var(--color-slate-100)",
+      border: "1px solid var(--color-slate-300)",
+      color: "var(--color-slate-500)",
     },
     ".cm-panels": {
-      backgroundColor: "#f8fafc",
-      color: "#0f172a",
-      borderColor: "#e2e8f0",
+      backgroundColor: "var(--color-slate-50)",
+      color: "var(--color-slate-900)",
+      borderColor: "var(--color-slate-200)",
     },
     ".cm-panels.cm-panels-top": {
-      borderBottom: "1px solid #e2e8f0",
+      borderBottom: "1px solid var(--color-slate-200)",
     },
     ".cm-panels.cm-panels-bottom": {
-      borderTop: "1px solid #e2e8f0",
+      borderTop: "1px solid var(--color-slate-200)",
     },
     ".cm-panel input, .cm-panel button, .cm-panel select": {
-      backgroundColor: "#ffffff",
-      color: "#0f172a",
-      border: "1px solid #cbd5e1",
+      backgroundColor: "var(--color-white)",
+      color: "var(--color-slate-900)",
+      border: "1px solid var(--color-slate-300)",
       borderRadius: "4px",
     },
     ".cm-panel button:hover": {
-      backgroundColor: "#f1f5f9",
+      backgroundColor: "var(--color-slate-100)",
     },
     ".cm-vim-panel": {
       padding: "2px 8px",
-      fontFamily: "var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace)",
+      fontFamily: "var(--font-mono)",
       fontSize: "12px",
     },
     ".cm-vim-panel input": {
@@ -268,16 +267,16 @@ const doryLightTheme = EditorView.theme(
       fontSize: "inherit",
     },
     ".cm-tooltip": {
-      backgroundColor: "#ffffff",
-      border: "1px solid #cbd5e1",
-      color: "#0f172a",
+      backgroundColor: "var(--color-white)",
+      border: "1px solid var(--color-slate-300)",
+      color: "var(--color-slate-900)",
     },
     ".cm-deletedChunk": {
       backgroundColor: "transparent",
       paddingLeft: "0",
     },
     ".cm-deletedChunk .cm-deletedLine": {
-      backgroundColor: "rgba(244, 63, 94, 0.12)",
+      backgroundColor: "color-mix(in srgb, var(--color-danger) 12%, transparent)",
       paddingLeft: "6px",
     },
     ".cm-deletedChunk .cm-chunkButtons": {
@@ -308,19 +307,19 @@ const doryLightTheme = EditorView.theme(
       borderRadius: "5px",
       border: "none",
       cursor: "pointer",
-      color: "#ffffff",
+      color: "var(--color-white)",
     },
     ".cm-deletedChunk .cm-chunkButtons button[name=accept]": {
-      backgroundColor: "#16a34a",
+      backgroundColor: "var(--color-success-text)",
     },
     ".cm-deletedChunk .cm-chunkButtons button[name=accept]:hover": {
-      backgroundColor: "#15803d",
+      backgroundColor: "var(--color-success)",
     },
     ".cm-deletedChunk .cm-chunkButtons button[name=reject]": {
-      backgroundColor: "#dc2626",
+      backgroundColor: "var(--color-danger-text)",
     },
     ".cm-deletedChunk .cm-chunkButtons button[name=reject]:hover": {
-      backgroundColor: "#b91c1c",
+      backgroundColor: "var(--color-danger)",
     },
     "&.cm-focused": {
       outline: "none",
@@ -335,16 +334,16 @@ const doryDarkTheme = EditorView.theme(
       height: "100%",
       fontSize: "13px",
       backgroundColor: "transparent",
-      color: "var(--color-text, #e6e6e8)",
+      color: "var(--color-text)",
     },
     ".cm-scroller": {
-      fontFamily: "var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace)",
+      fontFamily: "var(--font-mono)",
       lineHeight: "1.5",
     },
     ".cm-gutters": {
-      backgroundColor: "var(--color-canvas, #0f0f11)",
-      borderRight: "1px solid var(--color-border, #1d1d21)",
-      color: "var(--color-muted, #9898a2)",
+      backgroundColor: "var(--color-canvas)",
+      borderRight: "1px solid var(--color-border)",
+      color: "var(--color-muted)",
       zIndex: "2",
     },
     ".cm-lineNumbers .cm-gutterElement": {
@@ -357,59 +356,59 @@ const doryDarkTheme = EditorView.theme(
       width: "12px",
     },
     ".cm-lineNumbers .cm-gutterElement:hover": {
-      color: "var(--color-text, #e6e6e8)",
+      color: "var(--color-text)",
     },
     ".cm-activeLineGutter": {
-      backgroundColor: "var(--color-raised, #1d1d21)",
-      color: "var(--color-text-secondary, #b4b4bd)",
+      backgroundColor: "var(--color-raised)",
+      color: "var(--color-text-secondary)",
     },
     ".cm-activeLine": {
-      backgroundColor: "rgba(255, 255, 255, 0.035)",
+      backgroundColor: "color-mix(in srgb, var(--color-white) 3.5%, transparent)",
     },
     ".cm-cursor, .cm-dropCursor": {
-      borderLeftColor: "var(--color-text, #e6e6e8)",
+      borderLeftColor: "var(--color-text)",
     },
     "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection": {
-      backgroundColor: "rgba(94, 106, 210, 0.34)",
+      backgroundColor: "color-mix(in srgb, var(--color-accent-mark) 34%, transparent)",
     },
     ".cm-selectionMatch": {
-      backgroundColor: "rgba(94, 106, 210, 0.22)",
+      backgroundColor: "color-mix(in srgb, var(--color-accent-mark) 22%, transparent)",
     },
     ".cm-searchMatch": {
-      backgroundColor: "rgba(245, 158, 11, 0.28)",
-      outline: "1px solid rgba(245, 158, 11, 0.5)",
+      backgroundColor: "color-mix(in srgb, var(--color-warning) 28%, transparent)",
+      outline: "1px solid color-mix(in srgb, var(--color-warning) 50%, transparent)",
     },
     ".cm-searchMatch.cm-searchMatch-selected": {
-      backgroundColor: "rgba(245, 158, 11, 0.45)",
+      backgroundColor: "color-mix(in srgb, var(--color-warning) 45%, transparent)",
     },
     ".cm-foldPlaceholder": {
-      backgroundColor: "var(--color-raised, #1d1d21)",
-      border: "1px solid var(--color-border-strong, #414149)",
-      color: "var(--color-muted, #9898a2)",
+      backgroundColor: "var(--color-raised)",
+      border: "1px solid var(--color-border-strong)",
+      color: "var(--color-muted)",
     },
     ".cm-panels": {
-      backgroundColor: "var(--color-surface, #17171a)",
-      color: "var(--color-text, #e6e6e8)",
-      borderColor: "var(--color-border, #1d1d21)",
+      backgroundColor: "var(--color-surface)",
+      color: "var(--color-text)",
+      borderColor: "var(--color-border)",
     },
     ".cm-panels.cm-panels-top": {
-      borderBottom: "1px solid var(--color-border, #1d1d21)",
+      borderBottom: "1px solid var(--color-border)",
     },
     ".cm-panels.cm-panels-bottom": {
-      borderTop: "1px solid var(--color-border, #1d1d21)",
+      borderTop: "1px solid var(--color-border)",
     },
     ".cm-panel input, .cm-panel button, .cm-panel select": {
-      backgroundColor: "var(--color-raised, #1d1d21)",
-      color: "var(--color-text, #e6e6e8)",
-      border: "1px solid var(--color-border-strong, #414149)",
+      backgroundColor: "var(--color-raised)",
+      color: "var(--color-text)",
+      border: "1px solid var(--color-border-strong)",
       borderRadius: "4px",
     },
     ".cm-panel button:hover": {
-      backgroundColor: "var(--color-hover, #26262b)",
+      backgroundColor: "var(--color-hover)",
     },
     ".cm-vim-panel": {
       padding: "2px 8px",
-      fontFamily: "var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace)",
+      fontFamily: "var(--font-mono)",
       fontSize: "12px",
     },
     ".cm-vim-panel input": {
@@ -420,26 +419,26 @@ const doryDarkTheme = EditorView.theme(
       fontSize: "inherit",
     },
     ".cm-tooltip": {
-      backgroundColor: "var(--color-surface, #17171a)",
-      border: "1px solid var(--color-border-strong, #414149)",
-      color: "var(--color-text, #e6e6e8)",
+      backgroundColor: "var(--color-surface)",
+      border: "1px solid var(--color-border-strong)",
+      color: "var(--color-text)",
     },
     ".cm-tooltip-autocomplete > ul > li[aria-selected]": {
-      backgroundColor: "var(--color-accent-subtle, #24243d)",
-      color: "var(--color-text, #e6e6e8)",
+      backgroundColor: "var(--color-accent-subtle)",
+      color: "var(--color-text)",
     },
     ".cm-changedLine": {
-      backgroundColor: "rgba(16, 185, 129, 0.12)",
+      backgroundColor: "color-mix(in srgb, var(--color-success) 12%, transparent)",
     },
     ".cm-changedText": {
-      backgroundColor: "rgba(16, 185, 129, 0.25)",
+      backgroundColor: "color-mix(in srgb, var(--color-success) 25%, transparent)",
     },
     ".cm-deletedChunk": {
       backgroundColor: "transparent",
       paddingLeft: "0",
     },
     ".cm-deletedChunk .cm-deletedLine": {
-      backgroundColor: "rgba(244, 63, 94, 0.12)",
+      backgroundColor: "color-mix(in srgb, var(--color-danger) 12%, transparent)",
       paddingLeft: "6px",
     },
     ".cm-deletedChunk del": {
@@ -474,19 +473,19 @@ const doryDarkTheme = EditorView.theme(
       borderRadius: "5px",
       border: "none",
       cursor: "pointer",
-      color: "#ffffff",
+      color: "var(--color-white)",
     },
     ".cm-deletedChunk .cm-chunkButtons button[name=accept]": {
-      backgroundColor: "#15803d",
+      backgroundColor: "var(--color-success-border)",
     },
     ".cm-deletedChunk .cm-chunkButtons button[name=accept]:hover": {
-      backgroundColor: "#166534",
+      backgroundColor: "var(--color-success)",
     },
     ".cm-deletedChunk .cm-chunkButtons button[name=reject]": {
-      backgroundColor: "#be123c",
+      backgroundColor: "var(--color-danger-border)",
     },
     ".cm-deletedChunk .cm-chunkButtons button[name=reject]:hover": {
-      backgroundColor: "#9f1239",
+      backgroundColor: "var(--color-danger)",
     },
     "&.cm-focused": {
       outline: "none",
@@ -495,38 +494,20 @@ const doryDarkTheme = EditorView.theme(
   { dark: true },
 );
 
-const doryDarkHighlightStyle = HighlightStyle.define([
-  { tag: [t.keyword, t.modifier, t.operatorKeyword], color: "#c586c0" },
-  { tag: [t.controlKeyword, t.moduleKeyword], color: "#c586c0" },
-  { tag: [t.definitionKeyword, t.self, t.null, t.bool], color: "#569cd6" },
-  { tag: [t.typeName, t.className, t.namespace], color: "#4ec9b0" },
-  { tag: [t.function(t.variableName), t.function(t.propertyName)], color: "#dcdcaa" },
-  { tag: [t.variableName, t.propertyName, t.attributeName], color: "#9cdcfe" },
-  { tag: [t.string, t.special(t.string), t.regexp], color: "#ce9178" },
-  { tag: [t.number, t.integer, t.float], color: "#b5cea8" },
-  { tag: [t.comment, t.lineComment, t.blockComment, t.docComment], color: "#6a9955", fontStyle: "italic" },
-  { tag: [t.operator, t.punctuation, t.bracket], color: "#b4b4bd" },
-  { tag: [t.tagName], color: "#569cd6" },
-  { tag: [t.heading], color: "#a5acf5", fontWeight: "bold" },
-  { tag: [t.link], color: "#a5acf5", textDecoration: "underline" },
-  { tag: [t.invalid], color: "#f43f5e" },
-]);
-
-const doryLightHighlightStyle = HighlightStyle.define([
-  { tag: [t.keyword, t.modifier, t.operatorKeyword], color: "#af00db" },
-  { tag: [t.controlKeyword, t.moduleKeyword], color: "#af00db" },
-  { tag: [t.definitionKeyword, t.self, t.null, t.bool], color: "#0000ff" },
-  { tag: [t.typeName, t.className, t.namespace], color: "#267f99" },
-  { tag: [t.function(t.variableName), t.function(t.propertyName)], color: "#795e26" },
-  { tag: [t.variableName, t.propertyName, t.attributeName], color: "#001080" },
-  { tag: [t.string, t.special(t.string), t.regexp], color: "#a31515" },
-  { tag: [t.number, t.integer, t.float], color: "#098658" },
-  { tag: [t.comment, t.lineComment, t.blockComment, t.docComment], color: "#008000", fontStyle: "italic" },
-  { tag: [t.operator, t.punctuation, t.bracket], color: "#475569" },
-  { tag: [t.tagName], color: "#800000" },
-  { tag: [t.heading], color: "#4f46e5", fontWeight: "bold" },
-  { tag: [t.link], color: "#4f46e5", textDecoration: "underline" },
-  { tag: [t.invalid], color: "#e11d48" },
+const doryHighlightStyle = HighlightStyle.define([
+  { tag: [t.keyword, t.modifier, t.operatorKeyword, t.controlKeyword, t.moduleKeyword], color: "var(--dory-syntax-keyword)" },
+  { tag: [t.definitionKeyword, t.self, t.null, t.bool], color: "var(--dory-syntax-constant)" },
+  { tag: [t.typeName, t.className, t.namespace], color: "var(--dory-syntax-type)" },
+  { tag: [t.function(t.variableName), t.function(t.propertyName)], color: "var(--dory-syntax-function)" },
+  { tag: [t.variableName, t.propertyName, t.attributeName], color: "var(--dory-syntax-variable)" },
+  { tag: [t.string, t.special(t.string), t.regexp], color: "var(--dory-syntax-string)" },
+  { tag: [t.number, t.integer, t.float], color: "var(--dory-syntax-number)" },
+  { tag: [t.comment, t.lineComment, t.blockComment, t.docComment], color: "var(--dory-syntax-comment)", fontStyle: "italic" },
+  { tag: [t.operator, t.punctuation, t.bracket], color: "var(--dory-syntax-operator)" },
+  { tag: [t.tagName], color: "var(--dory-syntax-tag)" },
+  { tag: [t.heading], color: "var(--color-accent-text)", fontWeight: "bold" },
+  { tag: [t.link], color: "var(--color-accent-text)", textDecoration: "underline" },
+  { tag: [t.invalid], color: "var(--dory-danger-text)" },
 ]);
 
 export function readVimMode(view: EditorView): string {
@@ -540,9 +521,7 @@ export function readVimMode(view: EditorView): string {
 }
 
 export function doryEditorExtensions(dark: boolean) {
-  return dark
-    ? [doryDarkTheme, syntaxHighlighting(doryDarkHighlightStyle, { fallback: true })]
-    : [doryLightTheme, syntaxHighlighting(doryLightHighlightStyle, { fallback: true }), syntaxHighlighting(defaultHighlightStyle, { fallback: true })];
+  return [dark ? doryDarkTheme : doryLightTheme, syntaxHighlighting(doryHighlightStyle, { fallback: true })];
 }
 
 export function selectionCodeRef(view: EditorView, path: string): CodeRef | undefined {

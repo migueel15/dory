@@ -3,10 +3,12 @@ import type { ArtifactFilter } from "../artifacts";
 import { api } from "../client";
 import { qk } from "./keys";
 
-export const useArtifacts = (filter: ArtifactFilter) =>
-  useQuery({ queryKey: qk.artifacts(filter), queryFn: () => api.artifacts.list(filter), placeholderData: (previous) => previous });
-export const useThreadArtifacts = (thread: string) =>
-  useQuery({ queryKey: qk.artifacts("thread", thread), queryFn: () => api.artifacts.ofThread(thread) });
+export const useArtifacts = (filter: ArtifactFilter, enabled = true) =>
+  useQuery({ queryKey: qk.artifacts(filter), queryFn: () => api.artifacts.list(filter), placeholderData: (previous) => previous, enabled });
+// usableIn tells the artifacts a thread of a project can use: its own and the general ones.
+export const usableIn = (projectId: string | null) => (a: { project_id: string | null }) => !a.project_id || !projectId || a.project_id === projectId;
+export const useThreadArtifacts = (thread: string, enabled = true) =>
+  useQuery({ queryKey: qk.artifacts("thread", thread), queryFn: () => api.artifacts.ofThread(thread), enabled });
 export const useArtifactThreads = (id: string) =>
   useQuery({ queryKey: qk.artifacts("threads", id), queryFn: () => api.artifacts.threads(id) });
 export const useArtifact = (id: string) =>

@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, type PointerEvent as ReactPointerEvent } from "react";
+import { lift } from "./drag-flight";
 
 type Point = { clientX: number; clientY: number };
 export type ListTarget = Point & { target: Element };
@@ -55,15 +56,7 @@ export function useListMouseDrag(handlers: Handlers) {
         if (Math.hypot(x - startX, y - startY) < 5) return;
         if (!handle.isConnected) return cancel();
         list.setPointerCapture(pointerId);
-        const rect = card.getBoundingClientRect();
-        ghost = card.cloneNode(true) as HTMLElement;
-        ghost.inert = true;
-        Object.assign(ghost.style, {
-          position: "fixed", left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`,
-          pointerEvents: "none", zIndex: "1000", opacity: "0.8",
-        });
-        ghost.classList.add("rounded-lg", "bg-white", "dark:bg-raised");
-        document.body.appendChild(ghost);
+        ghost = lift(card, card.getBoundingClientRect());
         latest.current.start(handle, { clientX: startX, clientY: startY });
         list.addEventListener("scroll", refresh, options);
         list.addEventListener("wheel", stopEdgeScroll, { ...options, passive: true });

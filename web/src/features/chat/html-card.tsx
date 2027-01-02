@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowsOutSimple } from "@phosphor-icons/react";
 import { Icon } from "../../components/icon";
 import type { Message } from "../../api/client";
+import { useTerminalFont, useUiFont } from "../../lib/fonts";
 import { useTheme } from "../../theme";
 import { VisualLightbox } from "../../components/visual-lightbox";
 
@@ -66,8 +67,10 @@ export function HtmlCard({ m, threadId }: { m: Message; threadId: string }) {
     window.addEventListener("message", on);
     return () => window.removeEventListener("message", on);
   }, []);
+  // The page reads the fonts from the hash, so changing them does not reload it.
+  const fonts = new URLSearchParams({ "dory-sans": useUiFont(), "dory-mono": useTerminalFont() });
   if (!ref || !threadId) return null;
-  const src = `/api/threads/${threadId}/renders/${ref.attachment_id}?theme=${dark ? "dark" : "light"}`;
+  const src = `/api/threads/${threadId}/renders/${ref.attachment_id}?theme=${dark ? "dark" : "light"}#${fonts}`;
   return (
     <figure className="group my-1">
       <div className="mb-1 flex items-center justify-between gap-2">

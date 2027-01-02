@@ -13,7 +13,7 @@ import { qk } from "../../api/queries/keys";
 import { useProjects } from "../../api/queries/hooks";
 import { useThreadAction } from "../../api/queries/threads";
 import { askConfirm, askConfirmWithOption } from "../../components/confirm";
-import { ContextMenu } from "../../components/context-menu";
+import { ContextMenu, type ContextAction } from "../../components/context-menu";
 import { ProjectIcon } from "../../components/project-icon";
 import { threadMode } from "../../thread-mode";
 
@@ -112,12 +112,16 @@ export function useArchiveFlow(t: MenuThread | undefined) {
   return { archive, archiveSubagents, archiveChild, deletesWorktree, pending: act.isPending, error: act.error };
 }
 
+// withExtra puts what only one caller offers before the actions of every thread, apart from them.
+const withExtra = (extra: ContextAction[] | undefined, actions: ContextAction[]) =>
+  extra?.length ? [...extra, ...actions.map((a, i) => (i ? a : { ...a, separated: true }))] : actions;
+
 // useThreadMenu opens, on right click, the actions of a thread: pin or unpin,
 // archive it with its subagents, or archive only the subagents. The thread
-// header and the side list share it.
+// header and the side list share it. extra goes first, for what only the caller offers.
 export function useThreadMenu(
   t: (Thread & { worktree?: string }) | undefined,
-  o: { hasChildren?: boolean; child?: boolean; onRename?: () => void } = {},
+  o: { hasChildren?: boolean; child?: boolean; onRename?: () => void; extra?: ContextAction[] } = {},
 ) {
   const groupMenu = useContext(GroupMenu);
   const flow = useArchiveFlow(t);
@@ -134,6 +138,8 @@ export function useThreadMenu(
     },
   });
   const open = (e: MouseEvent) => { if (!t) return; e.preventDefault(); setAt({ x: e.clientX, y: e.clientY }); };
+  // From a control, for a tap: under its left edge. A second tap closes it.
+  const toggleFrom = (el: HTMLElement) => { if (!t) return; if (at) return setAt(null); const r = el.getBoundingClientRect(); setAt({ x: r.left, y: r.bottom + 4 }); };
   const unarchive = () => act.mutate({ action: "unarchive" });
   const unpin = () => act.mutate({ action: "unpin" });
   const renameTo = (title: string) => {
@@ -228,7 +234,7 @@ export function useThreadMenu(
         }
     : null;
   const menu = at && t ? (
-    <ContextMenu x={at.x} y={at.y} label="Acciones del hilo" onClose={() => setAt(null)} actions={
+    <ContextMenu x={at.x} y={at.y} label="Acciones del hilo" onClose={() => setAt(null)} actions={withExtra(o.extra,
       t.archived_at
         ? [
             { label: "Desarchivar", icon: <Icon icon={ArrowBendUpLeft} className="size-4" />, run: unarchive },
@@ -241,11 +247,11 @@ export function useThreadMenu(
             ...groupMenu(t.id),
             ...(projectAction ? [projectAction] : []),
             { label: "Eliminar", icon: <Icon icon={Trash} className="size-4" />, run: () => void remove(), danger: true, separated: true, disabled: offline, title: offlineReason },
-          ]
+          ])
     } />
   ) : null;
   return {
-    open, menu, archive, archiveSubagents: flow.archiveSubagents, unarchive, unpin, renameTo, deletesWorktree,
+    open, toggleFrom, opened: !!at, menu, archive, archiveSubagents: flow.archiveSubagents, unarchive, unpin, renameTo, deletesWorktree,
     pending: act.isPending || flow.pending, error: act.error ?? flow.error,
   };
 }

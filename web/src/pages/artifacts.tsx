@@ -1,51 +1,27 @@
-import { AppWindow,ArrowLeft,ArrowsIn,ArrowCounterClockwise,ChatCircle,FileText,LinkSimple,Plus,Scribble,Trash } from "@phosphor-icons/react";
+import { ArrowCounterClockwise,ChatCircle,Plus } from "@phosphor-icons/react";
+import { ARTIFACT_KINDS, ArtifactIcon, artifactKind, ArtifactTile } from "../components/artifact-kind";
 import { Icon } from "../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link,useNavigate,useParams,useSearch } from "@tanstack/react-router";
-import { useEffect,useRef,useState,type ComponentType } from "react";
-import { api,type Thread } from "../api/client";
+import { useState } from "react";
+import { api } from "../api/client";
 import { useArtifact,useArtifacts,useArtifactThreads } from "../api/queries/artifacts";
 import { useCall,useProjects } from "../api/queries/hooks";
 import { qk } from "../api/queries/keys";
-import { Badge, Button, ErrorText, Modal, Notice, PageHeader, Select, iconButton, FilterBar, SearchInput, Segmented } from "../components/ui";
-import { ArtifactApp } from "../features/artifacts/artifact-app";
-import { ArtifactDoc } from "../features/artifacts/artifact-doc";
-import { ArtifactPdf } from "../features/artifacts/artifact-pdf";
-import { ArtifactWhiteboard } from "../features/artifacts/artifact-whiteboard";
-import { FloatingBox,FloatingComposer } from "../features/artifacts/floating-composer";
-import { showPanelTab } from "../features/thread/side-panel";
+import { Badge, Button, ErrorText, Modal, Notice, PageHeader, Select, FilterBar, SearchInput, Segmented } from "../components/ui";
+import { ArtifactScreen,useGoToThread } from "../features/artifacts/artifact-screen";
+import { ArtifactTarget,NEW_THREAD,ThreadTarget,type BoxDraft,type TargetBox } from "../features/artifacts/artifact-target";
+import { linkWhenKnown } from "../features/artifacts/link-artifacts";
+import { getThreadDraft,saveThreadDraft } from "../lib/thread-drafts";
 import { autoMessage } from "../lib/auto-message";
 import { NewThread } from "./home";
 
-type ArtifactKind = {
-  value: string;
-  label: string;
-  description: string;
-  icon: ComponentType<{ className?: string }>;
-};
-
-const KINDS: ArtifactKind[] = [
-  {
-    value: "document",
-    label: "Documento",
-    description: "Notas, especificaciones o borradores en Markdown editables con tus agentes.",
-    icon: FileText,
-  },
-  {
-    value: "whiteboard",
-    label: "Pizarra",
-    description: "Diagramas y bocetos con Excalidraw que tus agentes pueden leer y dibujar.",
-    icon: Scribble,
-  },
-  {
-    value: "app",
-    label: "App (React)",
-    description: "Aplicación interactiva en React TSX renderizada en el panel lateral con estado persistente.",
-    icon: AppWindow,
-  },
+// What can be created here; a PDF is uploaded instead.
+const CREATABLE = [
+  { kind: "document", description: "Notas, especificaciones o borradores en Markdown editables con tus agentes." },
+  { kind: "whiteboard", description: "Diagramas y bocetos con Excalidraw que tus agentes pueden leer y dibujar." },
+  { kind: "app", description: "Aplicación interactiva en React TSX renderizada en el panel lateral con estado persistente." },
 ];
-
-const kindMeta = (kind: string) => KINDS.find((k) => k.value === kind) ?? KINDS[0];
 
 const formatDate = (iso: string) => {
   const d = new Date(iso);
@@ -78,24 +54,20 @@ export function Artifacts() {
         <Segmented label="Estado" value={trash ? "trash" : "active"} onChange={(v) => setTrash(v === "trash")} options={[["active", "Activos"], ["trash", "Papelera"]]} />
         <SearchInput className="min-w-48 flex-1" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar artefactos…" aria-label="Buscar artefactos" />
         <Select ariaLabel="Proyecto" className="w-48" value={where} onChange={setWhere} options={[{ value: "", label: "Todos los proyectos" }, { value: "general", label: "Generales" }, ...projectOptions]} />
-        <Select ariaLabel="Tipo" className="w-44" value={kind} onChange={setKind} options={[{ value: "", label: "Todos los tipos" }, ...KINDS.map((k) => ({ value: k.value, label: k.label }))]} />
+        <Select ariaLabel="Tipo" className="w-44" value={kind} onChange={setKind} options={[{ value: "", label: "Todos los tipos" }, ...Object.entries(ARTIFACT_KINDS).map(([value, k]) => ({ value, label: k.label, icon: <ArtifactIcon kind={value} /> }))]} />
       </FilterBar>
       <ErrorText error={list.error ?? restore.error} />
       {!list.data ? <Notice loading={list.isPending} /> : list.data.length === 0 ? <Notice>{trash ? "La papelera está vacía." : "No hay artefactos."}</Notice> : (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {list.data.map((a) => {
-            const meta = kindMeta(a.kind);
-            const KindIcon = meta.icon;
             return (
               <div key={a.id} className="group relative flex flex-col rounded-xl border border-slate-200 bg-white transition-all hover:border-slate-300 hover:shadow-sm dark:border-border dark:bg-surface dark:hover:border-border-strong dark:hover:bg-raised/60">
                 <Link to="/artifacts/$id" params={{ id: a.id }} className="flex flex-1 flex-col gap-3 p-4">
                   <div className="flex items-start gap-3">
-                    <div className="grid size-9 shrink-0 place-items-center rounded-lg bg-slate-100 text-slate-600 transition-colors group-hover:bg-slate-200/80 dark:bg-raised dark:text-text-secondary dark:group-hover:bg-hover dark:group-hover:text-white">
-                      <Icon icon={KindIcon} className="size-4.5" />
-                    </div>
+                    <ArtifactTile kind={a.kind} />
                     <div className="min-w-0 flex-1">
                       <h3 className="line-clamp-2 text-sm font-semibold leading-snug text-slate-900 dark:text-white">{a.title}</h3>
-                      <p className="mt-0.5 text-xs text-slate-500 dark:text-muted">{meta.label}</p>
+                      <p className="mt-0.5 text-xs text-slate-500 dark:text-muted">{artifactKind(a.kind).label}</p>
                     </div>
                   </div>
                   <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 text-xs text-slate-500 dark:border-border/60 dark:text-muted">
@@ -133,7 +105,7 @@ export function Artifacts() {
   );
 }
 
-function NewArtifactModal({ projectId, projectName, onClose, onCreated }: { projectId: string | null; projectName?: string; onClose: () => void; onCreated: (id: string) => void }) {
+export function NewArtifactModal({ projectId, projectName, onClose, onCreated }: { projectId: string | null; projectName?: string; onClose: () => void; onCreated: (id: string) => void }) {
   const qc = useQueryClient();
   const create = useCall(
     (kind: string) => {
@@ -150,21 +122,18 @@ function NewArtifactModal({ projectId, projectName, onClose, onCreated }: { proj
         Elige el tipo de artefacto que quieres crear{projectName ? ` en ${projectName}` : ""}.
       </p>
       <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-        {KINDS.map((k) => {
-          const KindIcon = k.icon;
+        {CREATABLE.map((k) => {
           return (
             <button
-              key={k.value}
+              key={k.kind}
               type="button"
               disabled={create.isPending}
-              onClick={() => create.mutate(k.value)}
+              onClick={() => create.mutate(k.kind)}
               className="group flex flex-col items-start gap-2.5 rounded-xl border border-slate-200 bg-white p-4 text-left transition-all hover:border-slate-400 hover:bg-slate-50 disabled:opacity-50 dark:border-border dark:bg-canvas/50 dark:hover:border-border-strong dark:hover:bg-raised"
             >
-              <div className="grid size-9 place-items-center rounded-lg bg-slate-100 text-slate-700 transition-colors group-hover:bg-slate-200 dark:bg-raised dark:text-text-secondary dark:group-hover:bg-hover dark:group-hover:text-white">
-                <Icon icon={KindIcon} className="size-5" />
-              </div>
+              <ArtifactTile kind={k.kind} />
               <div className="space-y-1">
-                <div className="text-sm font-semibold text-slate-900 dark:text-white">{k.label}</div>
+                <div className="text-sm font-semibold text-slate-900 dark:text-white">{artifactKind(k.kind).label}</div>
                 <p className="text-xs leading-relaxed text-slate-500 dark:text-muted">{k.description}</p>
               </div>
             </button>
@@ -176,169 +145,54 @@ function NewArtifactModal({ projectId, projectName, onClose, onCreated }: { proj
   );
 }
 
-const NEW = "new";
-
 // ArtifactView is an artifact outside any thread. The box writes by default to
 // the linked thread worked on last, or starts a new one, and the view moves
 // there with the artifact in full screen.
 export function ArtifactView() {
   const { id } = useParams({ strict: false }) as { id: string };
   const fresh = (useSearch({ strict: false }) as { new?: boolean }).new;
-  const qc = useQueryClient();
-  const navigate = useNavigate();
-  const artifact = useArtifact(id);
+  return <ArtifactPage key={id} id={id} fresh={fresh} />;
+}
+
+function ArtifactPage({ id, fresh }: { id: string; fresh?: boolean }) {
+  const goTo = useGoToThread(id);
+  const a = useArtifact(id).data;
   const threads = useArtifactThreads(id);
-  const [picked, setPicked] = useState<string | undefined>(fresh ? NEW : undefined);
-  const target = picked ?? (threads.data ? threads.data[0]?.id ?? NEW : undefined);
-  const a = artifact.data;
-  const archive = useCall(() => api.artifacts.archive(id), {
-    onSuccess: async () => { await qc.invalidateQueries({ queryKey: qk.artifacts() }); await navigate({ to: "/artifacts" }); },
-  });
-  const goTo = (threadId: string) => {
-    showPanelTab(threadId, "artifacts", { artifact: id, full: true });
-    void navigate({ to: "/threads/$threadId", params: { threadId } });
-  };
-  const lead = <Link to="/artifacts" className={iconButton} aria-label="Artefactos" title="Artefactos"><Icon icon={ArrowLeft} className="size-4" /></Link>;
-  const actions = <>
-    {!!threads.data?.length && (
-      <LinkedThreadsMenu
-        threads={threads.data}
-        onSelect={goTo}
-        onNew={a && !a.archived_at ? () => setPicked(NEW) : undefined}
-      />
-    )}
-    {target && target !== NEW && (
-      <button
-        type="button"
-        className={iconButton}
-        title="Abrir chat con el artefacto en el panel lateral"
-        aria-label="Abrir chat con el artefacto en el panel lateral"
-        onClick={() => {
-          showPanelTab(target, "artifacts", { artifact: id, full: false });
-          void navigate({ to: "/threads/$threadId", params: { threadId: target } });
-        }}
-      >
-        <Icon icon={ArrowsIn} className="size-4" />
-      </button>
-    )}
-    {a && !a.archived_at && <button type="button" className={iconButton} title="Enviar a la papelera" aria-label="Enviar a la papelera" onClick={() => archive.mutate()} disabled={archive.isPending}><Icon icon={Trash} className="size-4" /></button>}
-    <ErrorText error={archive.error ?? threads.error} />
-  </>;
+  const [chosen, setChosen] = useState(fresh ? NEW_THREAD : undefined);
+  // What was being written goes along when the thread changes.
+  const [draft, setDraft] = useState<BoxDraft>();
+  const latest = threads.data && (threads.data[0]?.id ?? NEW_THREAD);
+  const value = chosen ?? latest;
+  const linked = value === NEW_THREAD ? undefined : value;
+  const target = (box: TargetBox) => !!threads.data?.length && value && (
+    <ThreadTarget threads={threads.data} value={value} locked={box.locked} onOpen={goTo} onChange={(next) => {
+      const moved = box.take();
+      if (next !== NEW_THREAD && moved.text) {
+        const own = getThreadDraft(next);
+        saveThreadDraft(next, { text: [own?.text, moved.text].filter(Boolean).join("\n"), tokens: { ...own?.tokens, ...moved.tokens } });
+      }
+      setDraft(moved);
+      setChosen(next);
+    }} />
+  );
   return (
-    <div className="fixed inset-0 z-[35] flex flex-col bg-slate-50 sm:left-14 dark:bg-canvas">
-      {a?.kind === "pdf" ? (
-        <ArtifactPdf id={id} threadId={target && target !== NEW ? target : undefined} top bottom="pb-64" lead={lead} actions={actions} />
-      ) : a?.kind === "whiteboard" ? (
-        <ArtifactWhiteboard id={id} threadId={target && target !== NEW ? target : undefined} top lead={lead} actions={actions} />
-      ) : a?.kind === "app" ? (
-        <ArtifactApp id={id} top lead={lead} actions={actions} />
-      ) : (
-        <ArtifactDoc id={id} threadId={target && target !== NEW ? target : undefined} top bottom="pb-64" lead={lead} actions={actions} />
-      )}
-      {a && !a.archived_at && target && (target === NEW ? (
-        <FloatingBox>
-          <div className="rounded-xl bg-slate-50 px-3 pb-3 max-sm:bg-transparent max-sm:px-2 max-sm:pb-1 dark:bg-canvas max-sm:dark:bg-transparent">
-            <NewThread key={a.id} artifact={{
-              project: a.project_id ?? "",
-              // The message names the artifact too: the link of a thread of
-              // another node may arrive after it.
-              message: (text) => {
-                const untitled = /^((documento|pizarra) )?sin título$/i.test(a.title.trim());
-                const titleHint = untitled ? " Como todavía tiene el título por defecto, ponle un título descriptivo acorde al contenido al empezar a redactarlo o editarlo." : "";
-                return autoMessage("artifact", { id: a.id, kind: a.kind, title: a.title }, `Este hilo tiene vinculado el artefacto de Dory ${a.id} (${a.kind}): «${a.title}». ${a.kind === "whiteboard" ? "Es una pizarra: léela con artifact_read (si tiene trazos a mano, abre la imagen que indica o usa artifact_whiteboard_image), dibuja con artifact_whiteboard_apply y señala con artifact_whiteboard_view." : "Léelo con artifact_read y cámbialo con artifact_edit cuando haga falta."}${titleHint}`, text);
-              },
-              link: (thread) => linkWhenKnown(thread, a.id),
-            }} onCreated={goTo} />
-          </div>
-        </FloatingBox>
-      ) : <FloatingComposer key={target} threadId={target} onSent={() => goTo(target)} />)}
+    <div className="flex min-w-0 flex-col bg-slate-50 dark:bg-canvas max-sm:safe-area max-sm:fixed max-sm:inset-x-0 max-sm:top-0 max-sm:bottom-[calc(0px_-_var(--keyboard-resize,0px))] max-sm:z-[35] sm:full-section">
+      <ArtifactScreen id={id} threadId={linked} full error={threads.error} onSent={linked ? () => goTo(linked) : undefined} target={target}
+        starter={a && value === NEW_THREAD ? (pdf) => (
+          <NewThread key={a.id} artifact={{
+            project: a.project_id ?? "", draft,
+            target: (box) => <ArtifactTarget>{target(box)}</ArtifactTarget>,
+            // The message names the artifact too: the link of a thread of
+            // another node may arrive after it.
+            message: (text) => {
+              const untitled = /^((documento|pizarra) )?sin título$/i.test(a.title.trim());
+              const titleHint = untitled ? " Como todavía tiene el título por defecto, ponle un título descriptivo acorde al contenido al empezar a redactarlo o editarlo." : "";
+              const pageHint = pdf ? ` El usuario lo tiene abierto por la página ${pdf.page}.` : "";
+              return autoMessage("artifact", { id: a.id, kind: a.kind, title: a.title }, `Este hilo tiene vinculado el artefacto de Dory ${a.id} (${a.kind}): «${a.title}». ${a.kind === "whiteboard" ? "Es una pizarra: léela con artifact_read (si tiene trazos a mano, abre la imagen que indica o usa artifact_whiteboard_image), dibuja con artifact_whiteboard_apply y señala con artifact_whiteboard_view." : "Léelo con artifact_read y cámbialo con artifact_edit cuando haga falta."}${pageHint}${titleHint}`, text);
+            },
+            link: (thread) => linkWhenKnown(thread, a.id),
+          }} onCreated={goTo} />
+        ) : undefined} />
     </div>
   );
-}
-
-function LinkedThreadsMenu({ threads, onSelect, onNew }: { threads: Thread[]; onSelect: (threadId: string) => void; onNew?: () => void }) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const onPointerDown = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("mousedown", onPointerDown);
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("mousedown", onPointerDown);
-      document.removeEventListener("keydown", onKeyDown);
-    };
-  }, [open]);
-
-  return (
-    <div ref={ref} className="relative">
-      <button
-        type="button"
-        className={iconButton}
-        title="Hilos vinculados"
-        aria-label="Hilos vinculados"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
-      >
-        <Icon icon={LinkSimple} className="size-4" />
-      </button>
-      {open && (
-        <div
-          role="menu"
-          aria-label="Hilos vinculados"
-          className="absolute right-0 top-full z-30 mt-1.5 w-64 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-lg dark:border-border dark:bg-surface"
-        >
-          <div className="px-3 py-1.5 text-[11px] font-medium text-slate-400 dark:text-muted">Hilos vinculados</div>
-          <div className="max-h-60 overflow-y-auto">
-            {threads.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                role="menuitem"
-                onClick={() => { setOpen(false); onSelect(t.id); }}
-                className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-slate-700 transition-colors hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-hover dark:hover:text-white"
-              >
-                <Icon icon={ChatCircle} className="size-3.5 shrink-0 text-slate-400 dark:text-muted" />
-                <span className="min-w-0 flex-1 truncate">{t.title || "Hilo"}</span>
-              </button>
-            ))}
-          </div>
-          {onNew && (
-            <div className="mt-1 border-t border-slate-100 pt-1 dark:border-border/60">
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => { setOpen(false); onNew(); }}
-                className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-slate-600 transition-colors hover:bg-slate-100 dark:text-muted dark:hover:bg-hover dark:hover:text-white"
-              >
-                <Icon icon={Plus} className="size-3.5 shrink-0" />
-                <span>Nuevo hilo</span>
-              </button>
-            </div>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
-
-// linkWhenKnown links a thread just created, waiting for it when it runs on
-// another node and has not reached this one yet.
-async function linkWhenKnown(thread: string, artifact: string) {
-  for (let attempt = 0; ; attempt++) {
-    try {
-      await api.artifacts.link(thread, artifact);
-      return;
-    } catch (e) {
-      if (attempt >= 20) throw e;
-      await new Promise((done) => setTimeout(done, 500));
-    }
-  }
 }

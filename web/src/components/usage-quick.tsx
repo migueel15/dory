@@ -1,7 +1,8 @@
 import { ArrowClockwise,PushPin } from "@phosphor-icons/react";
+import { useAnchor } from "../lib/anchor";
 import { Icon } from "./icon";
 import { Link } from "@tanstack/react-router";
-import { Fragment,useEffect,useLayoutEffect,useRef,useState,type CSSProperties } from "react";
+import { useEffect,useRef,useState } from "react";
 import { createPortal } from "react-dom";
 import { type UsageWindow } from "../api/client";
 import { useNode } from "../api/queries/hooks";
@@ -10,7 +11,6 @@ import { storage,storageKeys } from "../lib/storage";
 import { expectedRemaining,paceTitle,windowLabel,windowMinutes,windowReset } from "../lib/usage-pace";
 import { mobileTab } from "./mobile-tab";
 import { PaceMark } from "./pace-mark";
-import { HoverCard } from "./tooltip";
 import { Arrow } from "./ui";
 import { ProviderUsageBadges, useNowTick, useRefreshUsage } from "./usage-report-controls";
 
@@ -54,8 +54,6 @@ function until(iso: string | null, short: boolean) {
 // provider; it opens the limits of every provider of this node.
 export function UsageQuick({ tab = false }: { tab?: boolean }) {
   const [open, setOpen] = useState(false);
-  const [hover, setHover] = useState(false);
-  const [pos, setPos] = useState<CSSProperties>({});
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const node = useNode({ refetchInterval: open ? 30_000 : 5 * 60_000 });
@@ -78,12 +76,7 @@ export function UsageQuick({ tab = false }: { tab?: boolean }) {
   const summary = shown ? `${names.get(shown[0]) ?? shown[0]}. ${rows.map((r) => `${r.label}: ${r.left}${r.reset ? `, se reinicia en ${r.reset}` : ""}`).join(". ")}` : "Límites restantes";
   const pinProvider = (id: string) => { setPin(id); try { storage.set(pinKey, id); } catch { /* per-viewer only */ } };
 
-  useLayoutEffect(() => {
-    if (!open || !trigger.current) return;
-    const t = trigger.current.getBoundingClientRect();
-    const width = Math.min(288, window.innerWidth - 16);
-    setPos({ width, left: Math.max(8, Math.min(t.left, window.innerWidth - width - 8)), bottom: window.innerHeight - t.top + 6 });
-  }, [open]);
+  useAnchor({ open, trigger, panel, at: tab ? "top" : "top-right" });
   useEffect(() => {
     if (!open) return;
     const away = (e: MouseEvent) => !(e.target as Element).closest("[data-usage-detail], [role=alertdialog], dialog") && !trigger.current?.contains(e.target as Node) && !panel.current?.contains(e.target as Node) && setOpen(false);
@@ -96,20 +89,14 @@ export function UsageQuick({ tab = false }: { tab?: boolean }) {
   return (
     <>
       <button ref={trigger} type="button" aria-haspopup="dialog" aria-expanded={open} aria-label={summary}
-        onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)} onFocus={() => setHover(true)} onBlur={() => setHover(false)}
-        onClick={() => { setHover(false); setOpen(!open); }}
+        onClick={() => setOpen(!open)}
         className={tab
           ? `${mobileTab} ${open ? "active" : ""}`
           : `grid min-h-11 min-w-11 place-items-center rounded-md hover:bg-slate-200 sm:min-h-0 sm:min-w-0 sm:px-3 sm:py-1.5 dark:hover:bg-raised ${open ? "bg-slate-200 dark:bg-raised" : ""}`}>
         <Dial short={inner && usedOf(inner)} long={outer && usedOf(outer)} className={tab ? "size-6" : "size-5"} />
       </button>
-      {hover && !open && (
-        <HoverCard anchor={trigger.current}>
-          {shown ? <><div className="font-medium">{names.get(shown[0]) ?? shown[0]}</div><div className="grid grid-cols-[auto_auto_auto] gap-x-3 tabular-nums">{rows.map((r) => <Fragment key={r.label}><span>{r.label}</span><span>{r.left}</span><span className="text-right opacity-70">{r.reset && `↻ ${r.reset}`}</span></Fragment>)}</div></> : "Sin datos de límites"}
-        </HoverCard>
-      )}
       {open && createPortal(
-        <div ref={panel} role="dialog" aria-label="Límites restantes" style={pos} className="notif-in fixed z-[100] space-y-3 rounded-lg border border-slate-200 bg-white p-3 shadow-xl dark:border-border dark:bg-surface">
+        <div ref={panel} role="dialog" aria-label="Límites restantes" className="popup notif-in fixed z-[100] w-72 overflow-y-auto space-y-3 p-3">
           {node.isPending && <p className="text-sm text-slate-400 dark:text-muted">Cargando…</p>}
           {node.data && list.length === 0 && <p className="text-sm text-slate-400 dark:text-muted">Sin datos de límites: aparecen tras el primer turno de un agente.</p>}
           {list.map(([id, windows]) => (
@@ -149,8 +136,7 @@ export function UsageQuick({ tab = false }: { tab?: boolean }) {
             </button>
           </div>
         </div>,
-        // Inside the phone drawer (a modal dialog in the top layer) the panel must live in it to show above.
-        trigger.current?.closest("dialog") ?? document.body,
+        document.body,
       )}
     </>
   );

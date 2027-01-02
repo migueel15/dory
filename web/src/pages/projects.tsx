@@ -12,11 +12,11 @@ import { useFolders,useGithubRepos,useRegisterProject } from "../api/queries/pro
 import { ProjectIcon } from "../components/project-icon";
 import { Button,ErrorText,Input,Label,Modal,PageHeader,Select } from "../components/ui";
 import { prettyFolderPath, splitDrivePath } from "../lib/folder-path";
-import { setProject } from "../project";
+import { setCreatedProject,setProject } from "../project";
 
 const row = "flex w-full min-h-11 sm:min-h-0 items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-slate-100 dark:hover:bg-raised";
 
-const repoRow = `${row} aria-pressed:bg-blue-50 aria-pressed:font-medium aria-pressed:text-blue-900 dark:aria-pressed:bg-accent-subtle dark:aria-pressed:text-white`;
+const repoRow = `${row} aria-pressed:bg-accent-subtle aria-pressed:font-medium aria-pressed:text-accent-text dark:aria-pressed:text-white`;
 const pickerList = "max-h-[min(36dvh,17rem)] overflow-y-auto overscroll-contain rounded-md border border-slate-200 p-1 dark:border-border";
 const pickerFooter = "flex flex-wrap justify-end gap-2";
 
@@ -163,6 +163,7 @@ export function NewProject({ onClose, onCreated, initialNode = "local" }: {
     qc.invalidateQueries({ queryKey: qk.repositories() });
     qc.invalidateQueries({ queryKey: qk.repositoryLocations() });
     qc.invalidateQueries({ queryKey: qk.projectLocations() });
+    setCreatedProject(res.project);
     if (onCreated) onCreated(res.project, node);
     else setProject(res.project.id);
     onClose();
@@ -326,7 +327,7 @@ function PhaseView({ phase, onBack, onCancel, onRetry }: {
     return (
       <>
         <CenterView tone="accent" icon={<Icon icon={DownloadSimple} className="size-5" />} title={phase.name} text="Clonando repositorio…" />
-        <div className="mx-auto mt-5 h-1 max-w-[260px] overflow-hidden rounded-full bg-slate-200 dark:bg-raised"><span className="clone-bar block h-full w-[45%] rounded-full bg-accent" /></div>
+        <div className="mx-auto mt-5 h-1 max-w-[260px] overflow-hidden rounded-full bg-slate-200 dark:bg-raised"><span className="clone-bar block h-full w-[45%] rounded-full bg-accent-mark" /></div>
         <div className="flex justify-end"><Button variant="ghost" onClick={onCancel}>Cancelar</Button></div>
       </>
     );
@@ -363,7 +364,7 @@ function PhaseView({ phase, onBack, onCancel, onRetry }: {
 
 function CenterView({ tone, icon, title, text }: { tone: "accent" | "warning" | "danger" | "neutral"; icon: ReactNode; title: string; text?: string }) {
   const tones = {
-    accent: "bg-accent/15 text-accent",
+    accent: "bg-accent-mark/15 text-accent-mark",
     warning: "bg-warning-subtle text-warning-text",
     danger: "bg-danger-subtle text-danger-text",
     neutral: "bg-slate-100 text-slate-500 dark:bg-raised dark:text-muted",
@@ -403,7 +404,7 @@ export function Projects() {
           <Link key={p.id} to="/projects/$id" params={{ id: p.id }} className="rounded-lg border border-slate-200 bg-white p-3 hover:border-slate-400 dark:border-border dark:bg-surface">
             <p className="flex items-center gap-2 font-medium"><ProjectIcon project={p} />{p.name}</p>
             {p.description && <p className="mt-1 line-clamp-2 text-sm text-slate-500 dark:text-muted">{p.description}</p>}
-            <p className="mt-2 font-mono text-xs text-slate-500 dark:text-muted">{(repos.data ?? []).filter((r) => r.project_id === p.id).map((r) => repoName(r.remote_url)).join(", ") || folders.data?.find((f) => f.project_id === p.id)?.path || "Sin carpeta"}</p>
+            <p className="mt-2 text-xs text-slate-500 dark:text-muted">{(repos.data ?? []).filter((r) => r.project_id === p.id).map((r) => repoName(r.remote_url)).join(", ") || folders.data?.find((f) => f.project_id === p.id)?.path || "Sin carpeta"}</p>
             {(() => { const names = [...new Set((repos.data ?? []).filter((r) => r.project_id === p.id).flatMap((r) => envs(r.id)).concat(envs("", p.id)).map((e) => e.name))]; return names.length > 0 && <p className="mt-1 flex items-center gap-1 text-xs text-slate-500 dark:text-muted"><Icon icon={Desktop} className="size-3.5" />{names.join(", ")}</p>; })()}
           </Link>
         ))}

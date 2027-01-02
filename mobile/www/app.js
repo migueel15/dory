@@ -9,6 +9,12 @@ const LAST_NODE = "dory.last-node";
 const STARTUP_NODE = "dory.startup-node";
 const AUTO_OPEN_TIMEOUT = 6_000;
 
+// The system icons lie over this page: they follow its theme, as in the nodes.
+const darkTheme = matchMedia("(prefers-color-scheme: dark)");
+const showTheme = () => window.DoryAndroid?.pageTheme?.(darkTheme.matches);
+showTheme();
+darkTheme.addEventListener("change", showTheme);
+
 let saved = JSON.parse(localStorage.getItem(KEY) || "[]");
 let lastNode = localStorage.getItem(LAST_NODE) || "";
 let startupNode = localStorage.getItem(STARTUP_NODE) || "";

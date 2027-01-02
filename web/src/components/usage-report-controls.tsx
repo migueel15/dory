@@ -1,6 +1,7 @@
 import { ArrowSquareOut, Coins, Ticket, X } from "@phosphor-icons/react";
+import { useAnchor } from "../lib/anchor";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api, type ProviderUsageReport, type QuotaReset, type ResetOutcome, type UsageAmount } from "../api/client";
 import { qk } from "../api/queries/keys";
@@ -178,16 +179,16 @@ export function ResetCard({
   const remaining = formatRemaining(item.expires_at, now);
   const exactDate = formatExactDate(item.expires_at);
   return (
-    <div className={`flex items-start justify-between gap-2 rounded-md border p-2 text-xs ${soon ? "border-amber-300 bg-amber-50/60 dark:border-amber-500/40 dark:bg-amber-950/20" : "border-slate-200 bg-slate-50/50 dark:border-border dark:bg-raised/40"}`}>
+    <div className={`flex items-start justify-between gap-2 rounded-md border p-2 text-xs ${soon ? "border-warning-border bg-warning-subtle" : "border-slate-200 bg-slate-50/50 dark:border-border dark:bg-raised/40"}`}>
       <div className="min-w-0 space-y-0.5">
         <p className="truncate font-medium text-slate-900 dark:text-text">{item.title || "Recarga de cuota"}</p>
         {(item.scope || item.description) && <p className="line-clamp-2 text-slate-500 dark:text-muted">{item.scope || item.description}</p>}
         {(remaining || exactDate) && (
-          <p className={`tabular-nums ${soon ? "font-medium text-amber-700 dark:text-amber-400" : "text-slate-500 dark:text-muted"}`}>
+          <p className={`tabular-nums ${soon ? "font-medium text-warning-text" : "text-slate-500 dark:text-muted"}`}>
             {remaining && !expired ? "Caduca en " + remaining : remaining}{exactDate ? ` · ${exactDate}` : ""}
           </p>
         )}
-        {expired && !remaining && <p className="text-red-600 dark:text-red-400">Caducada</p>}
+        {expired && !remaining && <p className="text-danger-text">Caducada</p>}
       </div>
       {report.can_redeem && item.status === "available" && (
         <Button
@@ -225,30 +226,12 @@ function UsagePopover({
 }) {
   const heading = credits ? "Créditos" : "Recargas";
   const popRef = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState<CSSProperties>({});
   const { redeem, isPending, feedback } = useRedeemReset();
   const items = sortResets(report.resets?.value?.items ?? []);
   const available = report.resets?.value?.available ?? 0;
 
-  useLayoutEffect(() => {
-    if (!anchor) return;
-    const width = Math.min(300, window.innerWidth - 16);
-    const parentRect = panelRef?.current?.getBoundingClientRect() ?? anchor.getBoundingClientRect();
-    const fitsRight = parentRect.right + 8 + width <= window.innerWidth - 8;
-    if (fitsRight) {
-      setPos({
-        width,
-        left: parentRect.right + 8,
-        top: Math.max(8, Math.min(parentRect.top, window.innerHeight - 280)),
-      });
-    } else {
-      setPos({
-        width,
-        left: Math.max(8, Math.min(parentRect.left, window.innerWidth - width - 8)),
-        top: Math.max(8, Math.min(anchor.getBoundingClientRect().bottom + 6, window.innerHeight - 280)),
-      });
-    }
-  }, [anchor, panelRef]);
+  // Beside the limits it belongs to, or next to its own button elsewhere.
+  useAnchor({ open: !!anchor, trigger: () => panelRef?.current ?? anchor, panel: popRef, at: "right-down", gap: 8 });
 
   useEffect(() => {
     const away = (e: MouseEvent) => {
@@ -267,8 +250,7 @@ function UsagePopover({
       ref={popRef} data-usage-detail
       role="dialog"
       aria-label={`${heading} de ${providerName}`}
-      style={pos}
-      className="notif-in fixed z-[105] max-h-[min(17rem,calc(100dvh-1rem))] overflow-y-auto space-y-2 rounded-lg border border-slate-200 bg-white p-3 shadow-xl dark:border-border dark:bg-surface"
+      className="popup notif-in fixed z-[105] w-[min(18.75rem,calc(100vw-1rem))] max-h-[min(17rem,calc(100dvh-1rem))] overflow-y-auto space-y-2 p-3"
     >
       <div className="flex items-center justify-between gap-2">
         <p className="text-xs font-semibold text-slate-900 dark:text-text">{heading} · {providerName}</p>
@@ -282,10 +264,10 @@ function UsagePopover({
         </button>
       </div>
       {report.stale && (
-        <p className="text-[11px] text-amber-700 dark:text-amber-400">Datos desactualizados.</p>
+        <p className="text-[11px] text-warning-text">Datos desactualizados.</p>
       )}
       {feedback && (
-        <p className={`text-xs ${feedback.kind === "error" ? "text-red-600 dark:text-red-400" : "text-emerald-700 dark:text-emerald-400"}`}>
+        <p className={`text-xs ${feedback.kind === "error" ? "text-danger-text" : "text-success-text"}`}>
           {feedback.text}
         </p>
       )}
@@ -357,7 +339,7 @@ export function ProviderUsageBadges({
       <span className="truncate">{providerName}</span>
       <button ref={ticketRef} type="button" aria-expanded={open} aria-haspopup="dialog"
         title={hint} aria-label={hint} onClick={() => setOpen(v => !v)}
-        className={`inline-flex min-h-11 min-w-11 shrink-0 items-center gap-1 rounded text-xs tabular-nums hover:bg-slate-100 sm:min-h-6 sm:min-w-0 sm:px-1 dark:hover:bg-raised ${soon ? "text-amber-700 dark:text-amber-400" : "text-slate-600 dark:text-text-secondary"}`}>
+        className={`inline-flex min-h-11 min-w-11 shrink-0 items-center gap-1 rounded text-xs tabular-nums hover:bg-slate-100 sm:min-h-6 sm:min-w-0 sm:px-1 dark:hover:bg-raised ${soon ? "text-warning-text" : "text-slate-600 dark:text-text-secondary"}`}>
         <Icon icon={Ticket} className="size-4" />
         {resets.available}
       </button>
@@ -370,7 +352,7 @@ export function ProviderUsageBadges({
       {resets !== undefined && (
           <span
             title={resetTitle}
-            className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium tabular-nums ${soon ? "bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300" : "bg-slate-100 text-slate-700 dark:bg-raised dark:text-text-secondary"}`}
+            className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium tabular-nums ${soon ? "bg-warning-subtle text-warning-text" : "bg-slate-100 text-slate-700 dark:bg-raised dark:text-text-secondary"}`}
           >
             <Icon icon={Ticket} className="size-3.5" />
             {resets.available}
@@ -388,7 +370,7 @@ export function ProviderUsageBadges({
             providerName={providerName} report={report} now={now} onClose={() => setShowCredits(false)} />}
         </>
       )}
-      {(report.stale || report.balance?.state === "error") && <span className="text-xs text-amber-700 dark:text-amber-400">{report.stale ? "Sin actualizar" : "Saldo sin actualizar"}</span>}
+      {(report.stale || report.balance?.state === "error") && <span className="text-xs text-warning-text">{report.stale ? "Sin actualizar" : "Saldo sin actualizar"}</span>}
       {report.manage_url && (
         <a
           href={report.manage_url}
@@ -422,10 +404,10 @@ export function ProviderLimitsResets({
   return (
     <div className="mt-3 space-y-2 border-t border-slate-100 pt-3 dark:border-border">
       {report.stale && (
-        <p className="text-xs text-amber-700 dark:text-amber-400">Datos desactualizados.</p>
+        <p className="text-xs text-warning-text">Datos desactualizados.</p>
       )}
       {feedback && (
-        <p className={`text-xs ${feedback.kind === "error" ? "text-red-600 dark:text-red-400" : "text-emerald-700 dark:text-emerald-400"}`}>
+        <p className={`text-xs ${feedback.kind === "error" ? "text-danger-text" : "text-success-text"}`}>
           {feedback.text}
         </p>
       )}

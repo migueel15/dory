@@ -1,4 +1,5 @@
 import { Archive,Chats,CheckCircle,CircleDashed,CircleNotch,FileDashed,FileText,GitMerge,GitPullRequest,Prohibit,Warning } from "@phosphor-icons/react";
+import { useAnchor } from "../../lib/anchor";
 import { Icon } from "../../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -117,7 +118,7 @@ export function MarkReadyButton({ pull }: { pull: Pick<Pull,"repo" | "number"> }
   return (
     <button type="button" draggable={false} disabled={ready.isPending} title={ready.error ? ready.error.message : "Marcar pull request como lista para revisión"}
       onClick={(e) => { e.stopPropagation(); click(); }}
-      className={`inline-flex shrink-0 items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium text-white disabled:opacity-50 ${ready.error ? "bg-danger hover:bg-danger" : "bg-indigo-600 hover:bg-indigo-700"}`}>
+      className={`inline-flex shrink-0 items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium text-white disabled:opacity-50 ${ready.error ? "bg-danger hover:bg-danger" : "bg-accent hover:bg-accent-hover"}`}>
       <Icon icon={GitPullRequest} aria-hidden="true" className="size-3.5" />{ready.isPending ? "Marcando…" : armed ? "¿Confirmar?" : "Marcar Ready"}
     </button>
   );
@@ -129,7 +130,7 @@ export const linkedAt = (t: Thread) => t.task_linked_at ?? t.created_at;
 // Avatar is a GitHub user's picture with its review state: green approved, amber pending, red changes requested.
 export function Avatar({ login, state }: { login: string; state: "approved" | "pending" | "changes" }) {
   const [failed, setFailed] = useState(false);
-  const dot = state === "approved" ? "bg-success" : state === "changes" ? "bg-danger" : "bg-amber-400";
+  const dot = state === "approved" ? "bg-success" : state === "changes" ? "bg-danger" : "bg-warning";
   const label = state === "approved" ? "aprobó" : state === "changes" ? "pidió cambios" : "review pendiente";
   return (
     <span className="relative inline-block size-5 shrink-0" title={`${login} · ${label}`}>
@@ -203,6 +204,9 @@ export function ThreadEnv({ nodeId, className }: { nodeId: string; className: st
 export function ThreadRow({ threads, archived = 0 }: { threads: Thread[]; archived?: number }) {
   const id = useId();
   const menu = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  useAnchor({ open, trigger, panel: menu, at: "bottom-right" });
   const sorted = [...threads].sort((a, b) => linkedAt(b).localeCompare(linkedAt(a)));
   const t = sorted[0];
   const total = threads.length + archived;
@@ -211,14 +215,6 @@ export function ThreadRow({ threads, archived = 0 }: { threads: Thread[]; archiv
   const label = `${working} de ${total} hilos trabajando · Requieren atención: ${waiting} · Archivados: ${archived}`;
   const count = <><Icon icon={Chats} aria-hidden className="size-3.5" />{working}/{total}</>;
   const counter = "inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 font-medium tabular-nums text-slate-500 dark:text-muted";
-  const place = (e: React.MouseEvent<HTMLButtonElement>) => {
-    e.stopPropagation();
-    const r = e.currentTarget.getBoundingClientRect();
-    const el = menu.current;
-    if (!el) return;
-    el.style.top = `${r.bottom + 6}px`;
-    el.style.left = `${Math.max(12, Math.min(r.left, window.innerWidth - 300))}px`;
-  };
   const link = "inline-flex min-w-0 items-center text-slate-600 no-underline dark:text-text-secondary";
   return (
     <div className="flex items-center gap-1.5 text-xs" onClick={(e) => e.stopPropagation()}>
@@ -229,11 +225,11 @@ export function ThreadRow({ threads, archived = 0 }: { threads: Thread[]; archiv
       </Link>
       {sorted.length === 1 && archived > 0 && <span title={label} aria-label={label} className={counter}>{count}</span>}
       {sorted.length > 1 && (<>
-        <button type="button" popoverTarget={id} onClick={place} title={label} aria-label={`Ver los ${sorted.length} hilos sin archivar · ${label}`}
+        <button ref={trigger} type="button" popoverTarget={id} onClick={(e) => e.stopPropagation()} title={label} aria-label={`Ver los ${sorted.length} hilos sin archivar · ${label}`}
           className={`${counter} hover:bg-slate-100 dark:hover:bg-white/5`}>{count}</button>
-        <div ref={menu} id={id} popover="auto" role="menu" className="fixed m-0 w-72 rounded-xl border border-slate-200 bg-white p-1 text-slate-900 shadow-xl dark:border-border-strong dark:bg-surface dark:text-white">
+        <div ref={menu} id={id} popover="auto" role="menu" onBeforeToggle={(e) => setOpen(e.newState === "open")} className="popup fixed m-0 w-72 p-1 text-slate-900 dark:text-white">
           {sorted.map((x) => (
-            <Link key={x.id} to="/threads/$threadId" params={{ threadId: x.id }} role="menuitem" className="flex items-center gap-2 rounded-md px-2.5 py-2 text-sm text-inherit no-underline hover:bg-slate-100 dark:hover:bg-raised">
+            <Link key={x.id} to="/threads/$threadId" params={{ threadId: x.id }} role="menuitem" className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm text-inherit no-underline max-sm:min-h-11 hover:bg-slate-100 dark:hover:bg-raised">
               <ThreadDot t={x} />
               <ThreadEnv nodeId={x.node_id} className="size-4 shrink-0" />
               <span className="min-w-0 flex-1"><span className="block truncate">{x.model || x.provider}</span><span className="block truncate text-xs text-slate-500 dark:text-muted">{x.title || "Hilo"}</span></span>
@@ -364,7 +360,7 @@ export function ThreadDot({ t }: { t: Thread }) {
   const d = t.state_stale ? { label: "Sin conexión", color: "bg-slate-400", pulse: false }
     : status === "error" ? { label: "Error", color: "bg-danger", pulse: false }
     : status === "waiting" ? { label: "Te necesita", color: "bg-warning", pulse: true }
-    : status === "working" ? { label: "Trabajando", color: "bg-blue-500", pulse: true }
+    : status === "working" ? { label: "Trabajando", color: "bg-info", pulse: true }
     : t.unread ? { label: "Terminado, sin leer", color: "bg-success", pulse: false }
     : { label: "Inactivo", color: "bg-slate-400", pulse: false };
   return <span role="img" title={d.label} aria-label={d.label} className={`size-2 shrink-0 rounded-full ${d.color} ${d.pulse ? "motion-safe:animate-pulse" : ""}`} />;

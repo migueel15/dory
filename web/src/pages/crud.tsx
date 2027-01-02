@@ -95,7 +95,7 @@ export function Memories() {
             <button
               key={m.id}
               type="button"
-              className="block min-h-11 w-full px-4 py-3 text-left hover:bg-slate-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent dark:hover:bg-raised/60 sm:min-h-0"
+              className="block min-h-11 w-full px-4 py-3 text-left hover:bg-slate-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent-mark dark:hover:bg-raised/60 sm:min-h-0"
               onClick={() => setEditing(m)}
             >
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -197,7 +197,7 @@ export function Environments() {
   useEffect(() => {
     if (search.node && targetReady) document.getElementById(`environment-${search.node}`)?.scrollIntoView({ block: "center", behavior: "smooth" });
   }, [search.node, targetReady]);
-  const highlight = (id: string) => search.node === id ? "rounded-lg ring-2 ring-blue-500" : "";
+  const highlight = (id: string) => search.node === id ? "rounded-lg ring-2 ring-accent-mark" : "";
   return (
     <div className="space-y-3">
       <PageHeader title="Entornos" subtitle="Los nodos de Dory en tus máquinas. Se sincronizan cuando se ven." />
@@ -255,7 +255,7 @@ export function Environments() {
             <p className="mb-1 text-sm font-medium">Nodos encontrados en la red (mDNS)</p>
             {mesh.data.discovered.map((d) => (
               <button key={d.id} type="button" onClick={() => { setAddress(d.address); codeInput.current?.focus(); }} className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-slate-100 dark:hover:bg-raised">
-                <Icon icon={Desktop} className="size-4" /><span>{d.name}</span><span className="ml-auto font-mono text-xs text-slate-500 dark:text-muted">{d.address}</span><span className="text-xs text-blue-600">Emparejar</span>
+                <Icon icon={Desktop} className="size-4" /><span>{d.name}</span><span className="ml-auto font-mono text-xs text-slate-500 dark:text-muted">{d.address}</span><span className="text-xs text-accent-text">Emparejar</span>
               </button>
             ))}
           </div>
@@ -319,7 +319,7 @@ function MeshUpdate() {
         {nodes.map((n) => (
           <div key={n.node} className="flex flex-wrap items-center gap-2 text-sm">
             <span>{n.name}</span>
-            {n.status && <span className="font-mono text-xs text-slate-500 dark:text-muted">{n.status.channel}{n.status.desktop ? " · escritorio" : ""}{n.status.active_turns ? ` · ${n.status.active_turns} turnos en marcha` : ""}</span>}
+            {n.status && <span className="text-xs text-slate-500 dark:text-muted">{n.status.channel}{n.status.desktop ? " · escritorio" : ""}{n.status.active_turns ? ` · ${n.status.active_turns} turnos en marcha` : ""}</span>}
             <span className="ml-auto">{label(n)}</span>
             {n.status?.providers.filter((p) => p.available).map((p) => (
               <span key={p.id} className="basis-full pl-4 text-xs text-slate-500 dark:text-muted">{p.name} {p.current} → {p.latest}</span>

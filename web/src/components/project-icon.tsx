@@ -8,14 +8,14 @@ import { loadPhosphor,loadedPhosphor } from "../lib/phosphor";
 // A project stores its look in two fields. icon is "" (the monogram of its
 // name), "mono:AB", "emoji:🚀" or "ph:Rocket" (a Phosphor icon); color is one of these.
 export const PROJECT_COLORS: Record<string, { name: string; text: string; swatch: string }> = {
-  "": { name: "Sin color", text: "", swatch: "bg-slate-400" },
-  blue: { name: "Azul", text: "text-blue-600 dark:text-blue-400", swatch: "bg-blue-500" },
-  green: { name: "Verde", text: "text-emerald-600 dark:text-emerald-400", swatch: "bg-emerald-500" },
-  amber: { name: "Ámbar", text: "text-amber-600 dark:text-amber-400", swatch: "bg-amber-500" },
-  red: { name: "Rojo", text: "text-red-600 dark:text-red-400", swatch: "bg-red-500" },
-  violet: { name: "Violeta", text: "text-violet-600 dark:text-violet-400", swatch: "bg-violet-500" },
-  pink: { name: "Rosa", text: "text-pink-600 dark:text-pink-400", swatch: "bg-pink-500" },
-  cyan: { name: "Cian", text: "text-cyan-600 dark:text-cyan-400", swatch: "bg-cyan-500" },
+  "": { name: "Sin color", text: "", swatch: "bg-slate-400 dark:bg-muted" },
+  blue: { name: "Azul", text: "text-tint-blue", swatch: "bg-tint-blue" },
+  green: { name: "Verde", text: "text-tint-emerald", swatch: "bg-tint-emerald" },
+  amber: { name: "Ámbar", text: "text-tint-amber", swatch: "bg-tint-amber" },
+  red: { name: "Rojo", text: "text-tint-red", swatch: "bg-tint-red" },
+  violet: { name: "Violeta", text: "text-tint-violet", swatch: "bg-tint-violet" },
+  pink: { name: "Rosa", text: "text-tint-pink", swatch: "bg-tint-pink" },
+  cyan: { name: "Cian", text: "text-tint-sky", swatch: "bg-tint-sky" },
 };
 
 // usePhosphor gives the whole icon set, loaded the first time it is needed.

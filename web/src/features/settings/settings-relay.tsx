@@ -120,7 +120,7 @@ function SetupCard({ setup, start, view }: { setup: RelaySetup; start: Start; vi
           </ol>
         )}
         {!failed && setup.step && <p role="status" className="text-sm text-slate-600 dark:text-muted">{setup.step}</p>}
-        {failed && <p role="alert" className="break-words text-sm text-red-600 dark:text-red-400">{setup.error || "No se ha podido completar."}</p>}
+        {failed && <p role="alert" className="break-words text-sm text-danger-text">{setup.error || "No se ha podido completar."}</p>}
         {setup.state === "account" && (
           <div className="space-y-2">
             <p className="text-sm">¿En qué cuenta?</p>
@@ -180,7 +180,7 @@ function RelayStatus({ view, start, busy }: { view: RelayView; start: Start; bus
       <SettingGroup title="Estado" action={view.simulated ? <StatusPill tone="violet">Simulado</StatusPill> : undefined}>
         <SettingRow
           title={view.account_name || "Relay personal"}
-          help={view.error ? <span role="alert" className="text-red-600 dark:text-red-400">{view.error}</span> : "Recibe avisos de GitHub y webhooks al instante."}
+          help={view.error ? <span role="alert" className="text-danger-text">{view.error}</span> : "Recibe avisos de GitHub y webhooks al instante."}
         >
           <div className="flex flex-wrap items-center gap-2">
             <StatusPill tone={status.tone}>{status.label}</StatusPill>

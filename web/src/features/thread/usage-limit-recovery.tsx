@@ -72,7 +72,7 @@ export function UsageLimitRecovery({ t }: { t: ThreadView }) {
   if (t.blocked_reason !== "usage_limit" || t.running) return null;
 
   return (
-    <div role="region" aria-label="Recuperación por límite de uso" className="mt-3 flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-warning-border bg-warning-subtle px-3.5 py-2.5 text-sm text-amber-950 dark:text-amber-200">
+    <div role="region" aria-label="Recuperación por límite de uso" className="mt-3 flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-warning-border bg-warning-subtle px-3.5 py-2.5 text-sm text-warning-text">
       <p className="min-w-0 flex-1 text-xs leading-relaxed">
         Hilo pausado por límite de uso. Elige otro modelo o reintenta con el actual y pulsa Continuar.
       </p>
@@ -91,7 +91,7 @@ export function UsageLimitRecovery({ t }: { t: ThreadView }) {
           type="button"
           disabled={resume.isPending}
           onClick={handleContinue}
-          className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-amber-900 px-3 text-xs font-medium text-white transition-colors hover:bg-amber-800 disabled:opacity-50 dark:bg-amber-500/20 dark:text-amber-200 dark:hover:bg-amber-500/30"
+          className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-warning-text px-3 text-xs font-medium text-white transition-colors hover:bg-warning-text/90 disabled:opacity-50 dark:text-canvas"
         >
           <Icon icon={ArrowClockwise} className={`size-3.5 ${resume.isPending ? "animate-spin" : ""}`} />
           Continuar

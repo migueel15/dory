@@ -2,6 +2,8 @@ import { ChatsCircle, Cpu, Lightning,TerminalWindow } from "@phosphor-icons/reac
 import { Icon } from "../../components/icon";
 import { useEffect,useLayoutEffect,useRef,useState } from "react";
 import { api,type ArtifactSummary } from "../../api/client";
+import { useArtifacts,usableIn } from "../../api/queries/artifacts";
+import { ArtifactIcon, artifactKind } from "../../components/artifact-kind";
 import { useCommandCatalog,useFileSuggestions,type SuggestSource } from "../../api/queries/suggest";
 import { FileIcon } from "../../components/file-icon";
 import { ModelPicker, type ModelOption, type ModelProvider } from "./model-picker";
@@ -14,6 +16,7 @@ import { envText, tokenDetail, useTokenOpener } from "./composer-tokens";
 import { fuzzyFilter, fuzzyScore } from "../../lib/fuzzy";
 import { useEnvironments } from "./environments";
 import { EnvIcon } from "../../components/env-icon";
+import { popupOption } from "../../components/ui";
 import { tokenRanges, type Token, type Tokens } from "./token-text";
 
 export type Suggestion = { key: string; label: string; hint?: string; insert: string; icon: React.ReactNode; token: Token };
@@ -44,7 +47,7 @@ type MentionCatalog = {
   sides?: { id: string; title: string }[];
 };
 
-export function useSuggest(catalogue: MentionCatalog, source: SuggestSource, text: string, area: React.RefObject<HTMLTextAreaElement | null>, setText: (t: string) => void, onToken: (insert: string, t: Token) => string = (insert) => insert, artifacts?: ArtifactSummary[]) {
+export function useSuggest(catalogue: MentionCatalog, source: SuggestSource, text: string, area: React.RefObject<HTMLTextAreaElement | null>, setText: (t: string) => void, onToken: (insert: string, t: Token) => string = (insert) => insert, artifacts: { project: string | null; linked?: ArtifactSummary[] } = { project: null }) {
   const [word, setWord] = useState<{ start: number; sigil: Sigil; q: string } | null>(null);
   const mobile = useMobile();
   const [mention, setMention] = useState<Mention>();
@@ -73,13 +76,18 @@ export function useSuggest(catalogue: MentionCatalog, source: SuggestSource, tex
   const files = useFileSuggestions(source, debouncedFileQ, { enabled: word?.sigil === "@" && !!source.files && debouncedFileQ !== undefined, staleTime: 30_000 });
   const q = word?.q ?? "";
   const entry = (e: { name: string; description: string; insert: string }, icon: React.ReactNode, kind: "command" | "skill"): Suggestion => ({ key: e.insert, label: e.insert, hint: e.description, insert: e.insert, icon, token: { kind, value: e.name, title: e.description, send: e.insert } });
-  const artifactItems: Suggestion[] = fuzzyFilter(artifacts ?? [], q, (a) => [a.title])
+  // Those of the thread come first; the rest stay few, so files are not pushed away.
+  const reachable = useArtifacts({}, word?.sigil === "@").data;
+  const byTitle = (a: ArtifactSummary) => [a.title];
+  const linked = artifacts.linked ?? [];
+  const others = (reachable ?? []).filter((a) => usableIn(artifacts.project)(a) && !linked.some((l) => l.id === a.id));
+  const artifactItems: Suggestion[] = word?.sigil !== "@" ? [] : [...fuzzyFilter(linked, q, byTitle), ...fuzzyFilter(others, q, byTitle).slice(0, 6)]
     .map((a) => ({
       key: `artifact:${a.id}`,
       label: a.title,
-      hint: a.kind === "pdf" ? "Artefacto PDF" : "Artefacto",
+      hint: `Artefacto · ${artifactKind(a.kind).label}`,
       insert: `@${a.title.replace(/\s+/g, "_")}`,
-      icon: <FileIcon path={a.kind === "pdf" ? "a.pdf" : "a.txt"} />,
+      icon: <ArtifactIcon kind={a.kind} />,
       token: { kind: "path", label: a.title, value: `artefacto «${a.title}» (id: ${a.id}${a.kind === "pdf" ? ", pdf" : ""})` },
     }));
   const sideItems: Suggestion[] = fuzzyFilter(catalogue.sides ?? [], q, (s) => [s.title])
@@ -271,13 +279,13 @@ export function useSuggest(catalogue: MentionCatalog, source: SuggestSource, tex
         }} />
     </div>
   ) : word && !(word.sigil === "#" && !shown.length && /\s/.test(word.q)) && (
-    <div className="absolute inset-x-5 bottom-full z-30 mb-2 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg dark:border-border dark:bg-surface">
+    <div className="popup absolute inset-x-5 bottom-full z-30 mb-2 overflow-hidden">
       <p className="px-3 pb-1 pt-2 text-[0.6875rem] font-semibold uppercase tracking-wide text-slate-400 dark:text-muted">{titles[word.sigil]}{word.sigil === "#" && refSearch.searching && shown.length > 0 && <span className="font-normal normal-case tracking-normal"> · buscando en las cerradas…</span>}</p>
       <ul role="listbox" aria-label={titles[word.sigil]} className="max-h-36 overflow-y-auto p-1 sm:max-h-64">
         {shown.map((s, i) => (
           <li key={s.key}>
             <button type="button" role="option" aria-selected={i === index} onMouseDown={(e) => { e.preventDefault(); pick(s); }} onMouseEnter={() => setIndex(i)}
-              className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[0.8125rem] leading-5 ${i === index ? "bg-slate-100 dark:bg-raised" : ""}`}>
+              className={popupOption(false, i === index)}>
               <span aria-hidden="true" className={`${REF_ICON_SIZE} ${MENU_ICON}`}>{s.icon}</span>
               <span className="shrink-0 font-medium">{s.label}</span>
               {s.hint && <span className="min-w-0 truncate text-[0.6875rem] text-slate-500 dark:text-muted">{s.hint}</span>}

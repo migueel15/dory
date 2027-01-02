@@ -43,10 +43,10 @@ function DictationPill({ record, onOpen }: { record: DictationRecord; onOpen: ()
   const recorder = dictations.recorder(record.id);
   return (
     <div role="status" aria-label="Dictado en marcha"
-      className="fixed left-1/2 top-[6.25rem] z-40 flex max-w-[calc(100vw-1.5rem)] -translate-x-1/2 items-center gap-1 rounded-full bg-slate-900 py-1 pl-1 pr-1.5 text-sm text-white shadow-lg sm:top-4 dark:border dark:border-border-strong dark:bg-raised">
+      className="on-dark fixed left-1/2 top-[calc(4rem_+_var(--safe-top))] z-40 flex max-w-[calc(100vw-1.5rem)] -translate-x-1/2 items-center gap-1 rounded-full bg-slate-900 py-1 pl-1 pr-1.5 text-sm text-white shadow-lg sm:top-[calc(1rem_+_var(--safe-top))] dark:border dark:border-border-strong dark:bg-raised">
       <button type="button" onClick={onOpen} title="Volver al dictado" className="flex h-8 min-w-0 items-center gap-2 rounded-full px-2.5 hover:bg-white/15">
         {recording
-          ? <span className={paused || record.silenced ? "opacity-40" : "text-red-400"}><DictationMeter meter={meter} /></span>
+          ? <span className={paused || record.silenced ? "opacity-40" : "text-danger-text"}><DictationMeter meter={meter} /></span>
           : <Icon icon={CircleNotch} aria-hidden="true" className="size-4 shrink-0 animate-spin" />}
         {recording && <DictationTimer id={record.id} />}
         <span className="truncate">{recording && !paused && !record.silenced && record.title ? record.title : stateLabel(record)}</span>

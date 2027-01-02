@@ -1,3 +1,4 @@
+import type { FileReference } from "../features/thread/open-reference";
 import { useEffect, useRef } from "react";
 
 // A minimal typed event emitter and store, without dependencies. They replace
@@ -36,6 +37,8 @@ export type ComposerInsertEvent = {
   reply?: string;
 };
 
+export type SettingsTarget = { section: string; option?: string };
+
 export type PdfGotoEvent = { thread?: string; artifact?: string; page: number };
 
 export type PdfUploadStatus = {
@@ -52,8 +55,10 @@ export type PdfUploadStatus = {
 // events are the typed actions of the interface: who emits them and who
 // listens is explicit in the imports.
 export const events = {
-  /** Open the settings modal at a section. */
-  openSettings: createEmitter<string>(),
+  /** Open the settings modal at a section, pointing at one of its options. */
+  openSettings: createEmitter<SettingsTarget>(),
+  /** Write in the box of a new thread, which is on screen. */
+  newThreadText: createEmitter<string>(),
   /** An agent opened or closed a device of a thread. */
   deviceChanged: createEmitter<DeviceEvent>(),
   /** An agent opened or closed a terminal of a thread. */
@@ -69,25 +74,19 @@ export const events = {
   /** Show and select elements of an open whiteboard (all of it with no ids); a
    * board that opens later reads it from pendingWhiteboardView. */
   whiteboardView: createEmitter<{ artifact: string; ids: string[] }>(),
-  /** A full screen board opened, closed or toggled its comment mode. */
-  whiteboardState: createEmitter<{ thread: string; artifact: string; picking: boolean; open: boolean }>(),
-  /** The thread's box asks the open board to toggle its comment mode. */
-  whiteboardAction: createEmitter<{ artifact: string; action: "comment" }>(),
-  /** Trigger a PDF viewer action (zone comment or quick ask) from the composer. */
-  pdfAction: createEmitter<{ artifact: string; action: "zone" | "explain" | "summarize-page" | "summarize-doc" }>(),
-  /** Live state of an open PDF viewer (current page, visible pages, zone selection mode). */
-  pdfState: createEmitter<{ artifact: string; page: number; visiblePages: number[]; zoneMode: boolean }>(),
+  /** Ask about the current page or the whole PDF from the composer. */
+  pdfAction: createEmitter<{ artifact: string; action: "explain" | "summarize-page" | "summarize-doc" }>(),
+  pdfState: createEmitter<{ artifact: string; page: number; visiblePages: number[] }>(),
   /** Progress updates for a PDF being uploaded/processed in a thread. */
   pdfUpload: createEmitter<PdfUploadStatus>(),
   /** Ask a thread's message box to take a text. */
   fillComposer: createEmitter<{ threadId: string; text: string }>(),
   /** The stored state of a thread's side panel changed (storage key). */
-  referenceOpened: createEmitter<{ thread: string; path: string; sourceThread?: string }>(),
+  referenceOpened: createEmitter<FileReference>(),
   panelChanged: createEmitter<string>(),
   /** The turn filter of a thread changed (thread id). */
   turnFilterChanged: createEmitter<string>(),
   commandsOpen: createEmitter(),
-  focusThreadSearch: createEmitter(),
   toggleThreadList: createEmitter(),
   fontsChanged: createEmitter(),
   scaleChanged: createEmitter(),
@@ -102,7 +101,3 @@ export const events = {
 // pendingWhiteboardView keeps the last view an agent asked for, by artifact,
 // until a board shows it: the board may still be loading when it arrives.
 export const pendingWhiteboardView = new Map<string, string[]>();
-
-// openBoards is the full screen board of each thread (by thread id), so a box
-// that mounts later still finds it.
-export const openBoards = new Map<string, { artifact: string; picking: boolean }>();

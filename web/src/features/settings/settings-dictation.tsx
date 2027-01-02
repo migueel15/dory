@@ -184,12 +184,12 @@ export function DictationSettings({ node }: SectionProps) {
                   ) : isDownloading ? (
                     <div className="flex w-full items-center gap-2.5 sm:w-auto">
                       <div className="flex min-w-0 flex-1 flex-col gap-1 sm:w-44 sm:flex-none">
-                        <div className="flex items-center justify-between gap-2 font-mono text-xs tabular-nums text-slate-500 dark:text-muted">
+                        <div className="flex items-center justify-between gap-2 text-xs tabular-nums text-slate-500 dark:text-muted">
                           <span>{pct !== null ? `${pct}%` : "Descargando…"}</span>
                           {totalMiB > 0 && <span>{haveMiB} / {totalMiB} MiB</span>}
                         </div>
                         <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-raised" role="progressbar" aria-valuenow={pct ?? undefined} aria-valuemin={0} aria-valuemax={100} aria-label={`Descargando ${model.name}`}>
-                          <div className={`h-full rounded-full bg-accent transition-[width] duration-200 ${pct === null ? "w-1/3 animate-pulse" : ""}`} style={pct !== null ? { width: `${pct}%` } : undefined} />
+                          <div className={`h-full rounded-full bg-accent-mark transition-[width] duration-200 ${pct === null ? "w-1/3 animate-pulse" : ""}`} style={pct !== null ? { width: `${pct}%` } : undefined} />
                         </div>
                       </div>
                       <button

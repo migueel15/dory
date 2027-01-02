@@ -43,7 +43,7 @@ export function AppearanceSettings() {
         <SettingRow title="Escala de la interfaz" htmlFor="ui-scale" help="Ctrl + / − y Ctrl 0 para restablecer.">
           <div className="flex w-full items-center gap-2.5 sm:w-64">
             <Slider id="ui-scale" min={min} max={max} step={1} value={draft} defaultValue={100} onChange={setDraft} onCommit={commit} className="flex-1" />
-            <span className="w-10 text-right font-mono text-xs tabular-nums text-slate-600 dark:text-text-secondary">{draft}%</span>
+            <span className="w-10 text-right text-xs tabular-nums text-slate-600 dark:text-text-secondary">{draft}%</span>
             <button type="button" title="Restablecer al 100%" aria-label="Restablecer escala al 100%" disabled={draft === 100} onClick={() => setScale(1)} className={resetButton}>
               <Icon icon={ArrowCounterClockwise} className="size-3.5" aria-hidden="true" />
             </button>

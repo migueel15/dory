@@ -19,7 +19,7 @@ import { useGithubWatch } from "../../api/live";
 import { useCreatePullReview,useGithubDetail,usePullAgent } from "../../api/queries/github";
 import { qk } from "../../api/queries/keys";
 import { FileRefContext,type FileRef } from "../../components/refs";
-import { uuid,Arrow,Badge,Button,Card,ErrorText,Input,Modal,Select,keepAboveKeyboard,pill,toggleTask } from "../../components/ui";
+import { uuid,Arrow,Badge,Button,Card,ErrorText,Input,Modal,Select,keepAboveKeyboard,menuInset,pill,toggleTask } from "../../components/ui";
 import { DefineIssueDialog } from "../../pages/define-issue";
 import { useLaunchForm } from "../composer/launch-picker";
 import { DictationMic, DictationPreview, useEnterFinishesDictation } from "../composer/dictation-ui";
@@ -54,11 +54,11 @@ function Header({ d, compact, actions, act, busy, people, onDefine }: { onDefine
       {compact && d.pull && (
         <button type="button" aria-expanded={!collapsed} disabled={!!draft} onClick={() => setExpanded(!expanded)}
           className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm hover:bg-slate-50 dark:hover:bg-raised">
-          <span className="font-mono text-xs text-slate-500 dark:text-muted">#{e.number}</span>
+          <span className="tabular-nums text-xs text-slate-500 dark:text-muted">#{e.number}</span>
           <span className="min-w-0 flex-1 truncate font-semibold" title={e.title}>{collapsed ? e.title : e.repo}</span>
           {collapsed && <CIIndicator pull={d.pull} />}
-          <span className="font-mono text-xs text-success-text">+{d.pull.additions}</span>
-          <span className="font-mono text-xs text-danger-text">−{d.pull.deletions}</span>
+          <span className="tabular-nums text-xs text-success-text">+{d.pull.additions}</span>
+          <span className="tabular-nums text-xs text-danger-text">−{d.pull.deletions}</span>
           <span className="ml-1 flex items-center gap-1 border-l border-slate-200 pl-3 text-xs font-medium dark:border-border">
             <span className="hidden sm:inline">{collapsed ? "Acciones de la PR" : "Ocultar detalles"}</span>
             <GhIcon i={icons.chevron} className={`size-4 transition-transform ${collapsed ? "" : "rotate-180"}`} />
@@ -87,7 +87,7 @@ function Header({ d, compact, actions, act, busy, people, onDefine }: { onDefine
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 dark:text-muted">
           <Avatar login={e.author} title={`Autor: ${e.author}`} />
           <span>{e.repo}#{e.number}</span>
-          {d.pull && <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono dark:bg-raised">{d.pull.head_ref} → {d.pull.base_ref}</span>}
+          {d.pull && <span className="rounded bg-slate-100 px-1.5 py-0.5 dark:bg-raised">{d.pull.head_ref} → {d.pull.base_ref}</span>}
           {e.labels.map((l) => <Badge key={l}>{l}</Badge>)}
           {d.parent && <span className="inline-flex items-center gap-1">Padre: <SubLink s={d.parent} here={e.repo} /></span>}
           {refs.map((r) => <Link key={r.number} className="underline" to="/github/$owner/$repo/$kind/$number" params={{ owner, repo, kind: d.pull ? "issues" : "pulls", number: String(r.number) }}>#{r.number} {r.title}{d.issue && <LinkedCI repo={e.repo} number={r.number} />}</Link>)}
@@ -117,7 +117,7 @@ function Header({ d, compact, actions, act, busy, people, onDefine }: { onDefine
       )}
       {d.pull && controls}
       {draft
-        ? <div className="border-t border-slate-100 px-4 py-3 dark:border-border"><MentionArea aria-label="Descripción" value={draft.body} onValue={(body) => setDraft((current) => current && { ...current, body })} people={people} links={d.links} rows={12} className={`${box} font-mono`} /></div>
+        ? <div className="border-t border-slate-100 px-4 py-3 dark:border-border"><MentionArea aria-label="Descripción" value={draft.body} onValue={(body) => setDraft((current) => current && { ...current, body })} people={people} links={d.links} rows={12} className={`${box}`} /></div>
         : !compact && d.body && <div className={`border-t border-slate-100 px-4 py-3 dark:border-border ${d.issue ? "max-h-[60vh] overflow-auto" : ""}`}><RefMd onToggle={busy ? undefined : (line) => act(d.pull ? "edit_pull" : "edit_issue", { title: e.title, body: toggleTask(d.body, line) })}>{d.body}</RefMd></div>}
       {d.issue && controls}
       </div>
@@ -245,7 +245,7 @@ function Composer({ ref, reviewHost, boxRef, people, links, pull, viewer, open, 
       <Button type="button" variant="ghost" aria-haspopup="dialog" onClick={() => setReviewing(true)} className="h-8 min-h-0 px-2.5 text-xs">
         <GhIcon i={icons.comment} className="size-4" />{open ? "Revisar" : "Comentar"}
         {count > 0 && <span className="font-semibold tabular-nums">({count})</span>}
-        {!count && batch.summary && <span aria-label="Borrador" title="Borrador" className="size-1.5 rounded-full bg-blue-600 dark:bg-accent" />}
+        {!count && batch.summary && <span aria-label="Borrador" title="Borrador" className="size-1.5 rounded-full bg-accent-mark" />}
       </Button>, reviewHost)}
     {reviewing && createPortal(
       <Modal title={`${open ? "Revisar" : "Comentar"} PR #${pull.number}${count ? ` · ${count} pendiente${count > 1 ? "s" : ""}` : ""}`} onClose={close} className="!max-w-lg !space-y-1 !p-3">
@@ -382,7 +382,7 @@ function GithubItem({ owner, repo, kind, number }: { owner: string; repo: string
   const toggleLabel = agent.isPending ? "Buscando agente" : unavailable ? "Reintentar conexión" :
     !reviewThread ? "Crear agente de revisión" : showChat ? "Ocultar agente asociado" : "Abrir agente asociado";
   const navigation = (
-    <nav aria-label="Revisión de la PR" className={`mb-2 flex shrink-0 flex-wrap items-center gap-1 rounded-xl sm:flex-nowrap border border-slate-200 bg-white p-1 shadow-sm dark:border-border dark:bg-surface ${windowCloseInset}`}>
+    <nav aria-label="Revisión de la PR" className={`mb-2 flex shrink-0 flex-wrap items-center gap-1 rounded-xl max-sm:-mt-1.5 max-sm:ml-14 sm:flex-nowrap border border-slate-200 bg-white p-1 shadow-sm dark:border-border dark:bg-surface ${windowCloseInset}`}>
       <Link to="/github" aria-label="Volver a GitHub" title="Volver a GitHub" className="grid size-9 shrink-0 place-items-center rounded-lg hover:bg-slate-100 dark:hover:bg-raised"><Arrow back /></Link>
       <span className="mr-1 h-5 w-px shrink-0 bg-slate-200 dark:bg-border" />
       <div className="flex min-w-0 max-w-[calc(100%-8rem)] items-center gap-1 overflow-x-auto sm:max-w-none">
@@ -392,7 +392,7 @@ function GithubItem({ owner, repo, kind, number }: { owner: string; repo: string
           ["threads", icons.eye, "Hilos", pending],
         ] as const).map(([id, icon, label, count]) => (
           <button key={id} type="button" aria-pressed={view === id} onClick={() => { selectView(id); if (!window.matchMedia("(min-width: 1024px)").matches) setChat(false); }}
-            className={`flex h-9 shrink-0 items-center gap-1.5 rounded-lg px-2 text-xs font-semibold transition-colors sm:px-3 sm:text-sm ${view === id ? "bg-blue-50 text-blue-700 dark:bg-accent-subtle dark:text-accent-text" : "text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-muted dark:hover:bg-raised dark:hover:text-white"}`}>
+            className={`flex h-9 shrink-0 items-center gap-1.5 rounded-lg px-2 text-xs font-semibold transition-colors sm:px-3 sm:text-sm ${view === id ? "bg-accent-subtle text-accent-text" : "text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-muted dark:hover:bg-raised dark:hover:text-white"}`}>
             <GhIcon i={icon} className="hidden size-4 sm:block" />{label}
             {count != null && d && <span title={id === "threads" ? "Hilos sin resolver" : "Archivos modificados"}
               className={`rounded-md px-1.5 text-xs tabular-nums ${id === "threads" && count ? "bg-warning-subtle text-warning-text" : "bg-current/10"}`}>{count}</span>}
@@ -411,7 +411,7 @@ function GithubItem({ owner, repo, kind, number }: { owner: string; repo: string
           else if (reviewThread) setChat(!chat);
           else { createReview.reset(); setLaunchReview(true); }
         }}
-        className={`${showDiff ? "ml-auto sm:ml-1" : "ml-auto"} flex h-9 shrink-0 items-center gap-2 rounded-lg border px-2.5 transition-colors disabled:opacity-50 ${showChat ? "border-blue-300 bg-blue-50 text-blue-700 dark:border-accent dark:bg-accent-subtle dark:text-accent-text" : "border-slate-200 hover:bg-slate-100 dark:border-border dark:hover:bg-raised"}`}>
+        className={`${showDiff ? "ml-auto sm:ml-1" : "ml-auto"} flex h-9 shrink-0 items-center gap-2 rounded-lg border px-2.5 transition-colors disabled:opacity-50 ${showChat ? "border-accent-border bg-accent-subtle text-accent-text dark:border-accent-mark" : "border-slate-200 hover:bg-slate-100 dark:border-border dark:hover:bg-raised"}`}>
         <span className="relative">
           <Icon icon={Robot} className="size-5" />
           {reviewThread && <Icon icon={Check} className="absolute -bottom-1 -right-1 size-3 rounded-full bg-success p-px text-white" />}
@@ -425,7 +425,7 @@ function GithubItem({ owner, repo, kind, number }: { owner: string; repo: string
   const draftKey = d?.pull && d.viewer ? storageKeys.reviewDraft(d.viewer, full, n) : "";
   const page = (
     <div className={showDiff ? "flex h-full min-h-0 flex-col gap-3" : "space-y-3"}>
-      {kind !== "pulls" && <Link to="/github" className={pill}><Arrow back /> GitHub</Link>}
+      {kind !== "pulls" && <div className={`flex items-center ${menuInset}`}><Link to="/github" className={pill}><Arrow back /> GitHub</Link></div>}
       <ErrorText error={detail.error ?? action.error} />
       {detail.isPending && <DetailSkeleton />}
       {d && <RefContext.Provider value={{ owner: full.split("/")[0], repo: full.split("/")[1], links: d.links }}>
@@ -462,7 +462,7 @@ function GithubItem({ owner, repo, kind, number }: { owner: string; repo: string
         {!showDiff && !atBottom && !showChat && (
           <span className="fixed bottom-5 right-5 z-40">
             <Tip text="Escribir un mensaje">
-              <button type="button" aria-label="Escribir un mensaje" onClick={write} className="grid size-12 place-items-center rounded-full bg-blue-600 dark:bg-accent text-white shadow-lg ring-4 ring-white/60 transition-transform hover:scale-105 hover:bg-blue-700 dark:hover:bg-accent dark:ring-surface/60">
+              <button type="button" aria-label="Escribir un mensaje" onClick={write} className="grid size-12 place-items-center rounded-full bg-accent text-white shadow-lg ring-4 ring-white/60 transition-transform hover:scale-105 hover:bg-accent-hover dark:hover:bg-accent dark:ring-surface/60">
                 <GhIcon i={icons.comment} className="size-5" />
               </button>
             </Tip>
@@ -475,7 +475,7 @@ function GithubItem({ owner, repo, kind, number }: { owner: string; repo: string
   // The chat panel stays mounted and slides its width like the thread's changes
   // panel; its content is pinned right so it enters from the right edge.
   return (
-    <div ref={frame} className="keyboard-follow flex flex-col h-[calc(100dvh_-_4rem_-_1px_-_var(--tabbar))] min-h-0 sm:h-[calc(100dvh-3rem-2px)]">
+    <div ref={frame} className="keyboard-follow flex flex-col h-[calc(100dvh_-_var(--page-chrome)_-_var(--tabbar))] min-h-0">
       {navigation}
       <div className="relative flex min-h-0 flex-1">
       <div ref={setColumn} className="relative flex min-h-0 min-w-0 flex-1 flex-col">

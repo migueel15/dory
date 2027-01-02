@@ -8,7 +8,7 @@ import { ErrorText } from "../../components/ui";
 // only in this component's state: never in the draft, the query cache or
 // local storage, and they are cleared once sent.
 
-const primary = "inline-flex h-8 items-center rounded-full bg-slate-900 px-4 text-sm font-medium text-white transition hover:bg-slate-700 disabled:bg-slate-200 disabled:text-slate-400 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-200 dark:disabled:bg-raised dark:disabled:text-muted";
+const primary = "inline-flex h-8 items-center rounded-full bg-slate-900 px-4 text-sm font-medium text-white transition hover:bg-slate-700 disabled:bg-slate-200 disabled:text-slate-400 dark:bg-accent dark:hover:bg-accent-hover dark:disabled:bg-raised dark:disabled:text-muted";
 const ghost = "inline-flex h-8 items-center rounded-full px-3 text-sm text-slate-600 transition hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-raised";
 
 type Props = { request: PendingRequest; busy: boolean; error: unknown; onSend: (values: Record<string, string>) => void; onDecline: () => void };

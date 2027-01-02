@@ -1,4 +1,6 @@
-import { defineConfig } from "vite";
+// @ts-expect-error The web has no Node types.
+import { realpathSync } from "node:fs";
+import { defineConfig, searchForWorkspaceRoot } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 
@@ -12,6 +14,10 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   build: { outDir: "dist", emptyOutDir: true },
   server: {
+    // In a worktree node_modules links to the main checkout. Without its real
+    // folder here, Vite refuses the fonts and sends the PDF.js worker as code
+    // instead of its URL, so no PDF opens.
+    fs: { allow: [searchForWorkspaceRoot("."), realpathSync("node_modules")] },
     allowedHosts: true,
     proxy: {
       "/api": {

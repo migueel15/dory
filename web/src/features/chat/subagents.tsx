@@ -27,7 +27,7 @@ const groupOf = (t: Thread): Group => t.archived_at ? "done" : (t.status === "wa
 const statuses = {
   error: { label: "Error", color: "bg-danger" },
   action: { label: "Te necesita", color: "bg-warning" },
-  working: { label: "En curso", color: "bg-blue-500" },
+  working: { label: "En curso", color: "bg-info" },
   done: { label: "Terminado", color: "bg-success" },
 };
 
@@ -195,8 +195,8 @@ export function ParentLink({ parentId, origin = false }: { parentId: string; ori
   return (
     <Link to="/threads/$threadId" params={{ threadId: parentId }} title={origin ? label : "Hilo que lanzó este subagente"}
       aria-label={label}
-      className="flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-xs text-slate-500 hover:bg-slate-100 sm:min-w-0 sm:max-w-[40%] sm:shrink dark:text-muted dark:hover:bg-raised">
-      <Icon icon={ArrowBendLeftUp} className="size-3.5 shrink-0" /><span className="hidden truncate sm:inline">{label}</span>
+      className="flex min-w-0 max-w-[40%] shrink items-center gap-1 rounded px-1.5 py-0.5 text-xs text-slate-500 hover:bg-slate-100 dark:text-muted dark:hover:bg-raised">
+      <Icon icon={ArrowBendLeftUp} className="size-3.5 shrink-0" /><span className="truncate">{label}</span>
     </Link>
   );
 }
@@ -247,7 +247,7 @@ function AutomationMessage({ note }: { note: AgentNote }) {
   const hasMore = lines.length > 1 || preview.length > 140;
   return (
     <div data-message className="ml-auto w-full max-w-[90%] sm:max-w-[34rem]">
-      <div className="rounded-xl border border-accent/25 bg-accent/5 px-3.5 py-2.5 dark:border-accent/35 dark:bg-accent-subtle/40">
+      <div className="rounded-xl border border-accent-mark/25 bg-accent-mark/5 px-3.5 py-2.5 dark:border-accent-mark/35 dark:bg-accent-subtle/40">
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-1.5">
             <Icon icon={FlowArrow} aria-hidden="true" className="size-4 shrink-0 text-accent dark:text-accent-text" />
@@ -261,7 +261,7 @@ function AutomationMessage({ note }: { note: AgentNote }) {
           </div>
           <button
             type="button"
-            onClick={() => events.openSettings.emit("automations")}
+            onClick={() => events.openSettings.emit({ section: "automations" })}
             className="shrink-0 rounded-md px-2 py-0.5 text-xs font-medium text-slate-600 hover:bg-slate-200/70 hover:text-slate-900 dark:text-text-secondary dark:hover:bg-raised dark:hover:text-text"
           >
             Abrir

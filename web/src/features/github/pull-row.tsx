@@ -1,4 +1,4 @@
-import { ciStatus, LinkedCI, runningTone } from "./ci";
+import { ciStatus, LinkedCI } from "./ci";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { type GithubPull } from "../../api/client";
 import { Card, pill } from "../../components/ui";
@@ -24,7 +24,7 @@ export function approvalsText(p: GithubPull) {
 }
 
 export const tone = { ok: "bg-success-subtle text-success-text", bad: "bg-danger-subtle text-danger-text", wait: "bg-warning-subtle text-warning-text", none: "bg-slate-100 text-slate-600 dark:bg-raised dark:text-text-secondary" };
-export const toneOf = (color: string) => (color === ok ? tone.ok : color === bad ? tone.bad : color === wait ? tone.wait : color === runningTone ? `bg-blue-50 dark:bg-blue-950 ${color}` : tone.none);
+export const toneOf = (color: string) => (color === ok ? tone.ok : color === bad ? tone.bad : color === wait ? tone.wait : tone.none);
 export function Chip({ icon, label, color, title }: { icon: PhosphorIcon; label: string; color: string; title: string }) {
   return (
     <Tip text={title}><span className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 font-medium tabular-nums ${toneOf(color)}`}>
@@ -91,7 +91,7 @@ export function Label({ name, color }: { name: string; color?: string }) {
   const c = color ? `#${color}` : undefined;
   return (
     <span className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[0.6875rem] font-medium text-slate-700 dark:text-text" style={c ? { borderColor: `${c}88`, backgroundColor: `${c}22` } : undefined}>
-      <span className="size-2 rounded-full" style={{ backgroundColor: c ?? "#94a3b8" }} />{name}
+      <span className="size-2 rounded-full" style={{ backgroundColor: c ?? "var(--color-slate-400)" }} />{name}
     </span>
   );
 }
@@ -113,12 +113,12 @@ export function Row({ item, kind, meta, children }: { item: CardItem; kind: "pul
     <Card className="group space-y-2 transition-colors hover:border-slate-300 hover:bg-slate-50/60 dark:hover:border-border-strong dark:hover:bg-raised/40">
       <div className="flex items-start gap-2">
         <Link to="/github/$owner/$repo/$kind/$number" params={{ owner, repo: name, kind, number: String(item.number) }} className="min-w-0 flex-1">
-          <div className="font-medium break-words group-hover:text-blue-700 dark:group-hover:text-accent-text">{item.title}</div>
+          <div className="font-medium break-words group-hover:text-accent-text">{item.title}</div>
           <div className="mt-0.5 flex items-center gap-1.5 text-xs text-slate-500 dark:text-muted">
             <span title={pull ? "Pull request" : "Issue"} className={`grid size-4.5 shrink-0 place-items-center rounded-full ${pull ? "bg-merged-subtle text-merged-text" : "bg-success-subtle text-success-text"}`}>
               <GhIcon i={pull ? icons.pull : icons.issue} className="size-3" />
             </span>
-            <span className="truncate font-mono">{item.repo}</span><span className="font-semibold">#{item.number}</span>
+            <span className="truncate">{item.repo}</span><span className="font-semibold">#{item.number}</span>
           </div>
         </Link>
         <Tip text="Abrir en GitHub"><a href={item.url} target="_blank" rel="noreferrer" aria-label="Abrir en GitHub" className={pill}><GithubMark className="size-3.5" /></a></Tip>
@@ -149,7 +149,7 @@ export const linked = (repo: string, prefix: "PR" | "Issue", refs: { number: num
   return refs.map((r) => (
     <Tip key={r.number} text={r.title}>
       <Link to="/github/$owner/$repo/$kind/$number" params={{ owner, repo: name, kind: prefix === "PR" ? "pulls" : "issues", number: String(r.number) }}
-        className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[0.6875rem] font-medium text-slate-700 shadow-sm transition-colors hover:border-blue-400 hover:bg-blue-50 hover:text-blue-700 dark:border-border dark:bg-surface dark:text-text dark:hover:border-accent dark:hover:bg-accent-subtle dark:hover:text-accent-text">
+        className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[0.6875rem] font-medium text-slate-700 shadow-sm transition-colors hover:border-accent-mark hover:bg-accent-subtle hover:text-accent-text dark:border-border dark:bg-surface dark:text-text">
         <GhIcon i={prefix === "PR" ? icons.pull : icons.issue} className="size-3" />{prefix} #{r.number}{prefix === "PR" && <LinkedCI repo={repo} number={r.number} />}
       </Link>
     </Tip>

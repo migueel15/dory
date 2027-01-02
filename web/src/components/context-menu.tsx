@@ -1,5 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode,type RefObject } from "react";
+import { useAnchor, type Anchor } from "../lib/anchor";
 import { createPortal } from "react-dom";
+import { popupRow } from "./ui";
 
 export type ContextAction = { label: string; title?: string; icon?: ReactNode; run?: () => void; content?: ReactNode; children?: ContextAction[]; disabled?: boolean; danger?: boolean; separated?: boolean };
 
@@ -32,16 +34,23 @@ function inSafeZone(p: { x: number; y: number }, anchor: DOMRect, sub: DOMRect) 
   return pointInTriangle(p, aTop, sTop, sBot) || pointInTriangle(p, aTop, aBot, sBot);
 }
 
-export function ContextMenu({ x, y, actions, onClose, label = "Acciones del item", submenuLabel }: { x: number; y: number; actions: ContextAction[]; onClose: () => void; label?: string; submenuLabel?: string }) {
+// It opens where the pointer is (x, y) or, with anchor, from a control.
+// within is the open modal window it belongs to, if any.
+// size "lg" gives the rows the measures of the sidebar sections (40 px, 24 px icons).
+export function ContextMenu({ x = 0, y = 0, actions, onClose, label = "Acciones del item", submenuLabel, size = "sm", anchor, within }: { x?: number; y?: number; actions: ContextAction[]; onClose: () => void; label?: string; submenuLabel?: string; size?: "sm" | "lg"; anchor?: { to: RefObject<HTMLElement | null>; at: Anchor; gap?: number; nudge?: number }; within?: Element }) {
   const ref = useRef<HTMLDivElement>(null);
   const subRef = useRef<HTMLDivElement>(null);
   const [sub, setSub] = useState<SubState | null>(null);
+  const anchored = !!anchor;
+  useAnchor({ open: anchored, trigger: () => anchor?.to.current ?? null, panel: ref, at: anchor?.at ?? "bottom-right", gap: anchor?.gap, nudge: anchor?.nudge });
   useLayoutEffect(() => {
     const node = ref.current!;
     const previous = document.activeElement as HTMLElement | null;
-    const rect = node.getBoundingClientRect();
-    node.style.left = `${Math.max(4, Math.min(x, window.innerWidth - rect.width - 4))}px`;
-    node.style.top = `${Math.max(4, Math.min(y, window.innerHeight - rect.height - 4))}px`;
+    if (!anchored) {
+      const rect = node.getBoundingClientRect();
+      node.style.left = `${Math.max(4, Math.min(x, window.innerWidth - rect.width - 4))}px`;
+      node.style.top = `${Math.max(4, Math.min(y, window.innerHeight - rect.height - 4))}px`;
+    }
     node.focus({ preventScroll: true });
     const outside = (e: PointerEvent) => {
       const target = e.target as Node;
@@ -62,7 +71,7 @@ export function ContextMenu({ x, y, actions, onClose, label = "Acciones del item
       window.removeEventListener("resize", close);
       if (node.contains(document.activeElement) || subRef.current?.contains(document.activeElement)) previous?.focus();
     };
-  }, [x, y, onClose]);
+  }, [x, y, anchored, onClose]);
 
   useLayoutEffect(() => {
     if (!sub || !subRef.current) return;
@@ -87,9 +96,12 @@ export function ContextMenu({ x, y, actions, onClose, label = "Acciones del item
     return () => window.removeEventListener("pointermove", onMove);
   }, [sub]);
 
-  const panelClass = "fixed z-[100] max-h-[calc(100vh-8px)] w-64 max-w-[calc(100vw-8px)] overflow-auto rounded-lg border border-slate-200 bg-white p-0.5 text-sm shadow-lg dark:border-border dark:bg-surface";
+  const large = size === "lg";
+  // It may hang from a dark window, and open under the finger that held the file:
+  // it has its own text colour, and Android must not select its text.
+  const panelClass = `popup ${large ? "w-52" : "w-64"} fixed z-[100] max-h-[calc(100vh-8px)] max-w-[calc(100vw-8px)] overflow-auto p-1 text-sm text-slate-900 select-none dark:text-text`;
   const itemClass = (action: ContextAction, active = false) =>
-    `flex w-full items-center gap-2.5 rounded px-2 py-2 text-left hover:bg-slate-100 focus-visible:bg-slate-100 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 dark:hover:bg-raised dark:focus-visible:bg-raised ${active ? "bg-slate-100 dark:bg-raised" : ""} ${action.danger ? "text-danger-text" : ""}`;
+    `${large ? "flex h-10 w-full items-center gap-1 rounded-lg pr-3 text-left text-sm font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus-visible:text-slate-900 dark:text-muted dark:hover:bg-raised dark:hover:text-text dark:focus-visible:text-text" : popupRow} focus-visible:bg-slate-100 focus-visible:outline-none disabled:cursor-not-allowed dark:focus-visible:bg-raised ${active ? "bg-slate-100 dark:bg-raised" : ""} ${action.danger ? "text-danger-text" : ""}`;
 
   const openSub = (action: ContextAction, el: HTMLElement) => {
     if (!action.children || action.disabled) return;
@@ -98,7 +110,7 @@ export function ContextMenu({ x, y, actions, onClose, label = "Acciones del item
 
   return createPortal(<>
     <div ref={ref} role="menu" tabIndex={-1} aria-label={label}
-      style={{ left: x, top: y }} className={`${panelClass} outline-none`}
+      style={anchored ? undefined : { left: x, top: y }} className={`${panelClass} outline-none`}
       onContextMenu={(e) => e.preventDefault()} onKeyDown={(e) => {
         const nodes = Array.from(ref.current!.querySelectorAll<HTMLElement>('[role="menuitem"]'));
         const index = nodes.indexOf(document.activeElement as HTMLElement);
@@ -117,7 +129,7 @@ export function ContextMenu({ x, y, actions, onClose, label = "Acciones del item
           disabled={action.disabled} className={itemClass(action, sub?.label === action.label)}
           onMouseEnter={(e) => { if (action.children && !action.disabled) openSub(action, e.currentTarget); }}
           onClick={(e) => { if (action.disabled) return; if (action.children) openSub(action, e.currentTarget); else { onClose(); action.run?.(); } }}>
-          {action.icon && <span aria-hidden="true" className="grid size-4 shrink-0 place-items-center opacity-70">{action.icon}</span>}
+          {action.icon && <span aria-hidden="true" className={`grid shrink-0 place-items-center ${large ? "size-10" : "size-4 opacity-70"}`}>{action.icon}</span>}
           <span className="min-w-0 flex-1 truncate">{action.label}</span>
           {action.children && <span aria-hidden="true" className="opacity-60">›</span>}
         </button>}
@@ -148,5 +160,5 @@ export function ContextMenu({ x, y, actions, onClose, label = "Acciones del item
         </button>}
       </div>)}
     </div>}
-  </>, document.body);
+  </>, within ?? document.body);
 }

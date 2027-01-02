@@ -7,95 +7,94 @@ import {
   CaretUp,
   ChatCircle,
   CircleNotch,
-  FilePdf,
   MagnifyingGlass,
   MagnifyingGlassMinus,
   MagnifyingGlassPlus,
-  PencilSimple,
   SidebarSimple,
   Sparkle,
   TextAa,
   X,
 } from "@phosphor-icons/react";
+import { useAnchor } from "../../lib/anchor";
 import { Icon } from "../../components/icon";
-import { useQueryClient } from "@tanstack/react-query";
 import type { PDFDocumentProxy } from "pdfjs-dist";
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { api } from "../../api/client";
-import { useArtifact } from "../../api/queries/artifacts";
-import { useCall } from "../../api/queries/hooks";
-import { qk } from "../../api/queries/keys";
-import { ErrorText, iconButton } from "../../components/ui";
-import { ZoneCommentLayer, type ZoneCommentSubmission } from "../../components/zone-comment";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { api, type Artifact } from "../../api/client";
+import { ErrorText, iconButton, popupRow } from "../../components/ui";
+import { ZoneCommentLayer } from "../../components/zone-comment";
 import { mobileSendButton } from "../composer/mobile-composer";
 import { useMobile } from "../../lib/use-mobile";
+import { useSettled } from "../../lib/use-settled";
 import { DictationMic } from "../composer/dictation-ui";
 import { useLocalDictation } from "../composer/local-dictation";
 import { events, useEmitter } from "../../lib/store";
-import { hasWindowClose } from "../../lib/window-close";
+import { paletteColor } from "../../lib/palette";
 import { captureImageZone, type NormalizedRect } from "../../lib/zone-capture";
-import { submitZoneComment } from "../chat/zone-comment-submit";
+import { useFoldedTools } from "../thread/panel-bar";
+import { PANEL_MOVE_MS } from "../thread/panel-state";
+import { ArtifactSidePill } from "./artifact-side-pill";
+import { ArtifactHeader, floatingRoom, type ArtifactViewProps } from "./artifact-header";
+import { useArtifactActions } from "./artifact-actions";
+import { PageMarks } from "./artifact-marks";
 import { formatPdfPageContext, loadPdfJs, openPdfDocument, parsePdfPageBody, renderPdfPageToPng } from "./pdf-utils";
 
-export type ArtifactPdfProps = {
-  id: string;
-  threadId?: string;
-  lead?: ReactNode;
-  actions?: ReactNode;
-  top?: boolean;
-  bottom?: string;
+export type ArtifactPdfProps = ArtifactViewProps & {
+  a?: Artifact;
   initialPage?: number;
   onPageChange?: (page: number, visiblePages: number[]) => void;
+  // A file shown without being an artifact: its own header, and no extracted text.
+  file?: Blob;
+  header?: ReactNode;
 };
 
+const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
+
+type ZoomPref = { mode: "fit-width" | "custom"; zoom: number };
+// On phones the panel is as wide as the full screen, so both share a zoom.
+type ZoomMode = "full" | "panel" | "phone";
+const zoomKey = (mode: ZoomMode) => `dory:pdf-zoom:${mode}`;
+function readZoom(mode: ZoomMode): ZoomPref {
+  try {
+    const saved = JSON.parse(localStorage.getItem(zoomKey(mode)) ?? "null") as Partial<ZoomPref> | null;
+    if (saved?.mode === "fit-width") return { mode: "fit-width", zoom: 1 };
+    if (saved?.mode === "custom" && typeof saved.zoom === "number" && saved.zoom >= 0.4 && saved.zoom <= 2.5) return { mode: "custom", zoom: saved.zoom };
+  } catch {
+    // ignore storage errors
+  }
+  return mode === "full" ? { mode: "custom", zoom: 1.75 } : { mode: "fit-width", zoom: 1 };
+}
+
 export function ArtifactPdf({
+  a,
   id,
   threadId,
   lead,
   actions,
+  titled,
+  more,
   top,
-  bottom,
+  boxed,
   initialPage = 1,
   onPageChange,
+  file,
+  header,
 }: ArtifactPdfProps) {
-  const qc = useQueryClient();
-  const artifact = useArtifact(id);
-  const a = artifact.data;
-
+  const folded = useFoldedTools(top);
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null);
   const [loadingPdf, setLoadingPdf] = useState(true);
   const [offline, setOffline] = useState(false);
   const [pdfError, setPdfError] = useState<string | null>(null);
 
-  const zoomPrefKey = top ? "dory:pdf-zoom:full" : "dory:pdf-zoom:panel";
-  const initialZoomPref = useMemo(() => {
-    try {
-      const raw = localStorage.getItem(zoomPrefKey);
-      if (raw) {
-        const parsed = JSON.parse(raw) as { mode?: "fit-width" | "custom"; zoom?: number };
-        if (parsed.mode === "fit-width") return { mode: "fit-width" as const, zoom: 1 };
-        if (parsed.mode === "custom" && typeof parsed.zoom === "number" && parsed.zoom >= 0.4 && parsed.zoom <= 2.5) {
-          return { mode: "custom" as const, zoom: parsed.zoom };
-        }
-      }
-    } catch {
-      // ignore storage errors
-    }
-    return top ? { mode: "custom" as const, zoom: 1.75 } : { mode: "fit-width" as const, zoom: 1 };
-  }, [zoomPrefKey, top]);
-
   const [page, setPage] = useState(initialPage);
   const [visiblePages, setVisiblePages] = useState<number[]>([initialPage]);
-  const [zoomMode, setZoomMode] = useState<"fit-width" | "custom">(initialZoomPref.mode);
-  const [customZoom, setCustomZoom] = useState(initialZoomPref.zoom);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(zoomPrefKey, JSON.stringify({ mode: zoomMode, zoom: customZoom }));
-    } catch {
-      // ignore
-    }
-  }, [zoomPrefKey, zoomMode, customZoom]);
+  // The panel and the full screen remember a zoom each.
+  const mode: ZoomMode = useMobile() ? "phone" : top ? "full" : "panel";
+  const [zooms, setZooms] = useState(() => ({ full: readZoom("full"), panel: readZoom("panel"), phone: readZoom("phone") }));
+  const { mode: zoomMode, zoom: customZoom } = zooms[mode];
+  const setZoom = (next: ZoomPref) => {
+    setZooms((all) => ({ ...all, [mode]: next }));
+    try { localStorage.setItem(zoomKey(mode), JSON.stringify(next)); } catch { /* per-viewer only */ }
+  };
   const [containerWidth, setContainerWidth] = useState(0);
   const [basePageWidth, setBasePageWidth] = useState(595);
   const [showThumbs, setShowThumbs] = useState(false);
@@ -103,20 +102,13 @@ export function ArtifactPdf({
   const [showSearch, setShowSearch] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [matchIdx, setMatchIdx] = useState(0);
-  const [zoneMode, setZoneMode] = useState(false);
+  const { active: zoneMode, setActive: setZoneMode, zone: handleZoneSubmit } = useArtifactActions();
   const [quickMenu, setQuickMenu] = useState(false);
-  const [msgOpen, setMsgOpen] = useState(false);
+  const quickButton = useRef<HTMLButtonElement>(null);
+  const quickPanel = useRef<HTMLDivElement>(null);
+  useAnchor({ open: quickMenu, trigger: quickButton, panel: quickPanel, at: "top-left", gap: 8 });
   const [actionBusy, setActionBusy] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
-
-  const [renaming, setRenaming] = useState(false);
-  const [titleDraft, setTitleDraft] = useState("");
-  const rename = useCall((title: string) => api.artifacts.rename(id, title), {
-    onSuccess: () => {
-      setRenaming(false);
-      return qc.invalidateQueries({ queryKey: qk.artifacts() });
-    },
-  });
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const pageRefs = useRef<Map<number, HTMLDivElement>>(new Map());
@@ -194,15 +186,42 @@ export function ArtifactPdf({
     return () => ro.disconnect();
   }, []);
 
+  // While the panel grows or shrinks the pages go straight to the size they will
+  // have, at the same pace; without a width known from before they follow it.
+  const resizing = useSettled(mode, PANEL_MOVE_MS) !== mode;
+  const widths = useRef<Partial<Record<ZoomMode, number>>>({});
+  useEffect(() => { if (!resizing && containerWidth > 4) widths.current[mode] = containerWidth; }, [resizing, mode, containerWidth]);
+  const fitWidth = (resizing && widths.current[mode]) || containerWidth;
+  const easing = resizing && (zoomMode === "custom" || !!widths.current[mode]);
   const zoom = useMemo(() => {
-    if (zoomMode === "fit-width" && containerWidth > 4 && basePageWidth > 0) {
-      const fitted = (containerWidth - 2) / basePageWidth;
+    if (zoomMode === "fit-width" && fitWidth > 4 && basePageWidth > 0) {
+      const fitted = (fitWidth - 2) / basePageWidth;
       return Math.max(0.4, Math.min(2.5, Math.floor(fitted * 1000) / 1000));
     }
     return customZoom;
-  }, [zoomMode, containerWidth, basePageWidth, customZoom]);
+  }, [zoomMode, fitWidth, basePageWidth, customZoom]);
 
-const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
+  // The line at the top of the view stays there while the pages change size.
+  const shownMode = useRef(mode);
+  useLayoutEffect(() => {
+    const view = scrollRef.current;
+    if (!view || shownMode.current === mode) return;
+    shownMode.current = mode;
+    const top = view.getBoundingClientRect().top;
+    const el = [...pageRefs.current.entries()].sort(([a], [b]) => a - b).map(([, el]) => el).find((el) => el.getBoundingClientRect().bottom > top);
+    if (!el) return;
+    const box = el.getBoundingClientRect();
+    const part = (top - box.top) / box.height;
+    const until = performance.now() + PANEL_MOVE_MS;
+    let frame = 0;
+    const keep = () => {
+      const now = el.getBoundingClientRect();
+      view.scrollTop += now.top + part * now.height - view.getBoundingClientRect().top;
+      if (performance.now() < until) frame = requestAnimationFrame(keep);
+    };
+    keep();
+    return () => cancelAnimationFrame(frame);
+  }, [mode]);
 
   const stepZoom = (dir: 1 | -1) => {
     const eps = 0.005;
@@ -212,8 +231,7 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
     } else {
       next = [...ZOOM_STEPS].reverse().find((s) => s < zoom - eps) ?? ZOOM_STEPS[0]!;
     }
-    setCustomZoom(next);
-    setZoomMode("custom");
+    setZoom({ mode: "custom", zoom: next });
   };
 
   const pageTexts = useMemo(() => parsePdfPageBody(a?.body ?? ""), [a?.body]);
@@ -229,7 +247,7 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
 
     (async () => {
       try {
-        const res = await fetch(api.artifacts.pdfUrl(id), { credentials: "include" });
+        const res = file ? new Response(file) : await fetch(api.artifacts.pdfUrl(id), { credentials: "include" });
         if (res.status === 404) {
           if (!cancelled) {
             setOffline(true);
@@ -261,7 +279,7 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
       cancelled = true;
       if (loaded) void (loaded as { destroy?: () => Promise<void> }).destroy?.();
     };
-  }, [id]);
+  }, [id, file]);
 
   // Jump to a specific 1-based page
   const goToPage = useCallback((target: number) => {
@@ -387,32 +405,15 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
     }
   };
 
-  // Broadcast live page and zoneMode so the composer stays in sync (including fullscreen)
+  // Keep the composer in sync with the visible pages.
   useEffect(() => {
-    events.pdfState.emit({ artifact: id, page, visiblePages, zoneMode });
-  }, [id, page, visiblePages, zoneMode]);
-
-  const sendPdfMessage = async (rawBody: string) => {
-    const body = rawBody.trim();
-    if (!threadId || !a || !body) return;
-    setActionBusy("message");
-    setActionError(null);
-    try {
-      const ctx = formatPdfPageContext({ id: a.id, title: a.title, page, visiblePages });
-      await api.send(threadId, `${ctx}\n\n${body}`);
-      setMsgOpen(false);
-    } catch (err) {
-      setActionError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setActionBusy(null);
-    }
-  };
+    events.pdfState.emit({ artifact: id, page, visiblePages });
+  }, [id, page, visiblePages]);
 
   // Listen for actions triggered from the composer toolbar
   useEmitter(events.pdfAction, (ev) => {
     if (ev.artifact !== id) return;
-    if (ev.action === "zone") setZoneMode((v) => !v);
-    else if (ev.action === "explain") void runExplainPage();
+    if (ev.action === "explain") void runExplainPage();
     else if (ev.action === "summarize-page") void runSummarizePage();
     else if (ev.action === "summarize-doc") void runSummarizeDoc();
   });
@@ -438,12 +439,6 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
     }
   }, [doc, a, page]);
 
-  const handleZoneSubmit = useCallback(async (submission: ZoneCommentSubmission) => {
-    if (!threadId) return;
-    await submitZoneComment(threadId, submission);
-    setZoneMode(false);
-  }, [threadId]);
-
   const currentPageText = pageTexts.get(page) ?? "";
   const pageNumbers = useMemo(() => Array.from({ length: totalPages }, (_, i) => i + 1), [totalPages]);
 
@@ -451,48 +446,20 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
 
   return (
     <div className="relative flex h-full min-h-0 flex-col bg-slate-50 dark:bg-canvas">
-      {/* Row 1: Title & panel actions */}
-      <div className={`flex items-center gap-1.5 border-b border-slate-200/70 bg-white px-2 py-1.5 dark:border-border/70 dark:bg-surface ${top && hasWindowClose ? "pr-12" : ""}`}>
-        {lead}
-        <Icon icon={FilePdf} className="size-4 shrink-0 text-danger-text" />
-        {renaming ? (
-          <form
-            className="min-w-0 flex-1"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (titleDraft.trim()) rename.mutate(titleDraft.trim());
-            }}
-          >
-            <input
-              autoFocus
-              value={titleDraft}
-              onChange={(e) => setTitleDraft(e.target.value)}
-              onBlur={() => setRenaming(false)}
-              className="w-full rounded border border-slate-300 bg-transparent px-1.5 py-0.5 text-sm font-medium focus:outline-none dark:border-border"
-            />
-          </form>
-        ) : (
-          <button
-            type="button"
-            onClick={() => {
-              if (!a) return;
-              setTitleDraft(a.title);
-              setRenaming(true);
-            }}
-            className="min-w-0 flex-1 truncate text-left text-sm font-medium hover:underline"
-            title={a?.title}
-          >
-            {a?.title ?? "Cargando…"}
-          </button>
-        )}
-        <div className="flex shrink-0 items-center gap-0.5">{actions}</div>
-      </div>
+      {header ?? <ArtifactHeader a={a} lead={lead} actions={actions} titled={titled} top={top}
+        more={folded ? [
+          { label: showSearch ? "Cerrar búsqueda" : "Buscar en el PDF", icon: <Icon icon={MagnifyingGlass} className="size-4" />, run: () => setShowSearch(!showSearch) },
+          { label: showThumbs ? "Ocultar miniaturas" : "Ver miniaturas", icon: <Icon icon={SidebarSimple} className="size-4" />, run: () => setShowThumbs(!showThumbs) },
+          { label: showText ? "Ocultar texto extraído" : "Ver texto extraído", icon: <Icon icon={TextAa} className="size-4" />, run: () => setShowText(!showText) },
+          { label: "Ajustar al ancho", icon: <Icon icon={ArrowsHorizontal} className="size-4" />, run: () => setZoom({ mode: "fit-width", zoom: customZoom }) },
+          ...(more ?? []),
+        ] : undefined} />}
 
-      {/* Row 2: Chrome/Firefox-style PDF controls */}
-      <div className="flex flex-wrap items-center justify-between gap-1 border-b border-slate-200 bg-slate-50/90 px-2 py-1 dark:border-border dark:bg-surface/80">
+      {/* In full screen and on phones only page navigation and zoom stay in the toolbar. */}
+      <div className={`flex flex-wrap items-center gap-1 border-b border-slate-200 bg-slate-50/90 px-2 py-1 dark:border-border dark:bg-surface/80 ${folded ? "justify-center sm:gap-3 max-sm:[&_button]:h-11 max-sm:[&_button]:min-w-10" : "justify-between"}`}>
         {/* Left: Thumbnails + Page nav */}
         <div className="flex items-center gap-0.5">
-          <button
+          {!folded && <button
             type="button"
             className={`${iconButton} ${showThumbs ? "bg-slate-200/80 dark:bg-raised" : ""}`}
             title="Miniaturas"
@@ -501,7 +468,7 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
             onClick={() => setShowThumbs((v) => !v)}
           >
             <Icon icon={SidebarSimple} className="size-4" />
-          </button>
+          </button>}
           <div className="flex items-center rounded-md bg-white/80 px-0.5 ring-1 ring-slate-200/80 dark:bg-canvas/60 dark:ring-border">
             <button
               type="button"
@@ -544,16 +511,15 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
             type="button"
             className={`h-7 rounded px-1.5 text-xs tabular-nums transition ${
               zoomMode === "fit-width"
-                ? "font-medium text-blue-600 dark:text-blue-400"
+                ? "font-medium text-accent-text"
                 : "text-slate-700 hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-raised"
             }`}
             title={zoomMode === "fit-width" ? "Ajustado al ancho (clic para 100%)" : "Ajustar al ancho del panel"}
             onClick={() => {
               if (zoomMode === "fit-width") {
-                setCustomZoom(1);
-                setZoomMode("custom");
+                setZoom({ mode: "custom", zoom: 1 });
               } else {
-                setZoomMode("fit-width");
+                setZoom({ mode: "fit-width", zoom: customZoom });
               }
             }}
           >
@@ -568,24 +534,24 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
           >
             <Icon icon={MagnifyingGlassPlus} className="size-3.5" />
           </button>
-          <button
+          {!folded && <button
             type="button"
             className={`grid size-7 place-items-center rounded transition ${
               zoomMode === "fit-width"
-                ? "bg-blue-50 text-blue-600 dark:bg-blue-950/50 dark:text-blue-400"
+                ? "bg-accent-subtle text-accent-text"
                 : "text-slate-600 hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-raised"
             }`}
             title="Ajustar al ancho"
             aria-label="Ajustar al ancho"
             aria-pressed={zoomMode === "fit-width"}
-            onClick={() => setZoomMode("fit-width")}
+            onClick={() => setZoom({ mode: "fit-width", zoom: customZoom })}
           >
             <Icon icon={ArrowsHorizontal} className="size-3.5" />
-          </button>
+          </button>}
         </div>
 
         {/* Right: Search & Text */}
-        <div className="flex items-center gap-0.5">
+        {!folded && !file && <div className="flex items-center gap-0.5">
           <button
             type="button"
             className={`${iconButton} ${showSearch ? "bg-slate-200/80 dark:bg-raised" : ""}`}
@@ -607,7 +573,7 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
           >
             <Icon icon={TextAa} className="size-4" />
           </button>
-        </div>
+        </div>}
       </div>
 
       {/* Search bar */}
@@ -616,6 +582,7 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
           <Icon icon={MagnifyingGlass} className="size-3.5 shrink-0 text-slate-400 dark:text-muted" />
           <input
             autoFocus
+            data-keyboard="static"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             onKeyDown={(e) => {
@@ -642,9 +609,9 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
         </div>
       )}
 
-      {(actionError || pdfError || artifact.error) && (
+      {(actionError || pdfError) && (
         <div className="px-3 py-1.5">
-          <ErrorText error={actionError ?? pdfError ?? artifact.error} />
+          <ErrorText error={actionError ?? pdfError} />
         </div>
       )}
 
@@ -665,7 +632,7 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
           </div>
         )}
 
-        <div ref={scrollRef} className={`min-w-0 flex-1 overflow-y-auto ${zoomMode === "fit-width" ? "overflow-x-hidden py-3" : "p-4"} ${bottom ?? (!top && threadId ? "pb-16" : "")}`}>
+        <div ref={scrollRef} className={`min-w-0 flex-1 overflow-y-auto ${zoomMode === "fit-width" ? "overflow-x-hidden py-3" : "p-4"} ${boxed ? floatingRoom : threadId ? "pb-16" : ""}`}>
           {loadingPdf && (
             <div className="flex h-40 items-center justify-center gap-2 text-sm text-slate-500 dark:text-muted">
               <Icon icon={CircleNotch} className="size-4 animate-spin" />
@@ -683,7 +650,7 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
           )}
 
           {doc && (
-            <div className="mx-auto flex flex-col items-center gap-4">
+            <div className="flex w-max min-w-full flex-col items-center gap-4">
               {pageNumbers.map((p) => (
                 <div
                   key={p}
@@ -694,27 +661,32 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
                   }}
                   className="relative"
                 >
-                  <PdfPageCanvas
-                    doc={doc}
-                    pageNum={p}
-                    scale={zoom}
-                    render={isNearVisible(p)}
-                    artifactId={a?.id}
-                    artifactTitle={a?.title}
-                    searchQuery={searchQuery}
-                    disableTextSelect={zoneMode}
-                    onCanvas={handleCanvas}
-                  />
-                  {/* Interactive zone selection layer on the active page */}
-                  {zoneMode && p === page && (
-                    <ZoneCommentLayer
-                      active={zoneMode}
-                      sourceLabel={`PDF · p. ${page}`}
-                      onCancel={() => setZoneMode(false)}
-                      capture={captureZone}
-                      onSubmit={handleZoneSubmit}
+                  {/* The zones are fractions of the page, without its number. */}
+                  <div className="relative">
+                    <PdfPageCanvas
+                      doc={doc}
+                      pageNum={p}
+                      scale={zoom}
+                      easing={easing}
+                      render={isNearVisible(p)}
+                      artifactId={a?.id}
+                      artifactTitle={a?.title}
+                      searchQuery={searchQuery}
+                      disableTextSelect={zoneMode}
+                      onCanvas={handleCanvas}
                     />
-                  )}
+                    {/* Interactive zone selection layer on the active page */}
+                    {zoneMode && p === page && (
+                      <ZoneCommentLayer
+                        active={zoneMode}
+                        sourceLabel={`PDF · p. ${page}`}
+                        onCancel={() => setZoneMode(false)}
+                        capture={captureZone}
+                        onSubmit={(submission) => handleZoneSubmit(submission, { kind: "page", artifact: id, page, rect: submission.rect })}
+                      />
+                    )}
+                    <PageMarks artifact={a?.id} page={p} />
+                  </div>
                   <div className="mt-1 text-center text-[11px] text-slate-400 dark:text-muted">
                     Página {p}
                   </div>
@@ -727,7 +699,7 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
         {/* Split text view ("Aa Texto") */}
         {showText && (
           <div
-            className={`w-72 shrink-0 overflow-y-auto border-l border-slate-200 bg-white p-3 text-sm dark:border-border dark:bg-surface lg:w-80 ${bottom ?? ""}`}
+            className={`w-72 shrink-0 overflow-y-auto border-l border-slate-200 bg-white p-3 text-sm dark:border-border dark:bg-surface lg:w-80 ${boxed ? floatingRoom : ""}`}
             data-artifact-id={a?.id}
             data-artifact-title={a?.title}
             data-artifact-page={page}
@@ -751,156 +723,35 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
             )}
           </div>
         )}
-        {/* Floating bottom pill in side-panel mode for Message + Zone Comment + Quick Ask */}
-        {!top && threadId && doc && (
-          <div className="pointer-events-none absolute inset-x-0 bottom-4 z-30 flex flex-col items-center gap-2 px-3">
-            {msgOpen && (
-              <PdfQuickMessageBox
-                page={page}
-                busy={actionBusy === "message"}
-                onSend={sendPdfMessage}
-                onClose={() => setMsgOpen(false)}
-              />
+        {!boxed && threadId && doc && (
+          <ArtifactSidePill>
+            <button
+              ref={quickButton}
+              type="button"
+              disabled={actionBusy !== null}
+              onClick={() => setQuickMenu((v) => !v)}
+              className="inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium text-accent-text transition hover:bg-accent-subtle disabled:opacity-50"
+            >
+              {actionBusy ? <Icon icon={CircleNotch} className="size-3.5 animate-spin" /> : <Icon icon={Sparkle} className="size-3.5" />}
+              <span>Preguntar</span>
+            </button>
+            {quickMenu && (
+              <div ref={quickPanel} className="popup fixed z-30 w-52 p-1">
+                <button type="button" onClick={runExplainPage} className={popupRow}>
+                  Explicar página {page}
+                </button>
+                <button type="button" onClick={runSummarizePage} className={popupRow}>
+                  Resumir página {page}
+                </button>
+                <button type="button" onClick={runSummarizeDoc} className={popupRow}>
+                  Resumir documento
+                </button>
+              </div>
             )}
-            <div className="pointer-events-auto relative flex items-center gap-1 rounded-full border border-slate-200/90 bg-white/95 px-1.5 py-1 shadow-lg shadow-slate-900/10 backdrop-blur-sm dark:border-border-strong dark:bg-surface/95 dark:shadow-black/50">
-              <button
-                type="button"
-                onClick={() => { setMsgOpen((v) => !v); setQuickMenu(false); }}
-                title={`Escribir mensaje sobre p. ${page}`}
-                aria-label={`Escribir mensaje sobre p. ${page}`}
-                aria-pressed={msgOpen}
-                className={`inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium transition ${
-                  msgOpen
-                    ? "bg-slate-200/90 text-slate-900 dark:bg-raised dark:text-text"
-                    : "text-slate-600 hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-raised dark:hover:text-text"
-                }`}
-              >
-                <Icon icon={PencilSimple} className="size-3.5" />
-                <span>Mensaje</span>
-              </button>
-              <div className="h-4 w-px bg-slate-200 dark:bg-border-strong" />
-              <button
-                type="button"
-                onClick={() => setZoneMode((v) => !v)}
-                title={zoneMode ? "Salir de comentar zona" : "Comentar una zona del PDF"}
-                aria-label={zoneMode ? "Salir de comentar zona" : "Comentar una zona del PDF"}
-                aria-pressed={zoneMode}
-                className={`inline-flex size-7 items-center justify-center rounded-full transition ${
-                  zoneMode
-                    ? "bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300"
-                    : "text-slate-600 hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-raised dark:hover:text-text"
-                }`}
-              >
-                <Icon icon={ChatCircle} weight={zoneMode ? "fill" : "regular"} className="size-4" />
-              </button>
-              <div className="h-4 w-px bg-slate-200 dark:bg-border-strong" />
-              <button
-                type="button"
-                disabled={actionBusy !== null}
-                onClick={() => { setQuickMenu((v) => !v); setMsgOpen(false); }}
-                className="inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium text-blue-600 transition hover:bg-blue-50 disabled:opacity-50 dark:text-blue-400 dark:hover:bg-blue-500/15"
-              >
-                {actionBusy && actionBusy !== "message" ? <Icon icon={CircleNotch} className="size-3.5 animate-spin" /> : <Icon icon={Sparkle} className="size-3.5" />}
-                <span>Preguntar</span>
-              </button>
-              {quickMenu && (
-                <div className="absolute bottom-full right-0 z-30 mb-2 w-48 rounded-xl border border-slate-200 bg-white py-1 text-xs shadow-xl dark:border-border-strong dark:bg-surface dark:shadow-black/50">
-                  <button type="button" onClick={runExplainPage} className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-slate-700 hover:bg-slate-100 dark:text-text dark:hover:bg-raised">
-                    Explicar página {page}
-                  </button>
-                  <button type="button" onClick={runSummarizePage} className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-slate-700 hover:bg-slate-100 dark:text-text dark:hover:bg-raised">
-                    Resumir página {page}
-                  </button>
-                  <button type="button" onClick={runSummarizeDoc} className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-slate-700 hover:bg-slate-100 dark:text-text dark:hover:bg-raised">
-                    Resumir documento
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
+          </ArtifactSidePill>
         )}
       </div>
     </div>
-  );
-}
-
-// PdfQuickMessageBox is the small floating box of the side panel that sends
-// one message about what is open; placeholder names it (a page, a board).
-export function PdfQuickMessageBox({
-  page,
-  placeholder,
-  busy,
-  onSend,
-  onClose,
-}: {
-  page?: number;
-  placeholder?: string;
-  busy: boolean;
-  onSend: (text: string) => Promise<void>;
-  onClose: () => void;
-}) {
-  const [draft, setDraft] = useState("");
-  const mobile = useMobile();
-  const formRef = useRef<HTMLFormElement>(null);
-  const area = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => {
-    const onDown = (e: PointerEvent) => {
-      if (formRef.current && !formRef.current.contains(e.target as Node)) {
-        onClose();
-      }
-    };
-    document.addEventListener("pointerdown", onDown);
-    return () => document.removeEventListener("pointerdown", onDown);
-  }, [onClose]);
-  const submit = () => {
-    if (draft.trim() && !busy) void onSend(draft);
-  };
-  const dictation = useLocalDictation(draft, setDraft, area, { onEnter: submit });
-
-  return (
-    <form
-      ref={formRef}
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (dictation.active) {
-          dictation.finishAndSubmit((t) => { if (t.trim() && !busy) void onSend(t); });
-          return;
-        }
-        submit();
-      }}
-      className="pointer-events-auto flex w-full max-w-sm items-center gap-1 rounded-2xl max-sm:items-end max-sm:gap-3 max-sm:rounded-[1.75rem] max-sm:p-[9px] max-sm:pl-4 border border-slate-200/90 bg-white/95 py-1.5 pl-3 pr-1.5 shadow-xl shadow-slate-900/10 backdrop-blur-sm dark:border-border-strong dark:bg-surface/95 dark:shadow-black/50"
-    >
-      <textarea
-        ref={area}
-        autoFocus
-        rows={1}
-        data-panel-focus
-        value={dictation.value}
-        readOnly={dictation.active}
-        onChange={(e) => setDraft(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Escape") {
-            e.preventDefault();
-            onClose();
-          } else if (e.key === "Enter" && !e.shiftKey) {
-            e.preventDefault();
-            if (dictation.active) dictation.finishAndSubmit((t) => { if (t.trim() && !busy) void onSend(t); });
-            else submit();
-          }
-        }}
-        placeholder={dictation.active ? "Escuchando…" : placeholder ?? `Mensaje sobre p. ${page}…`}
-        className="min-w-0 flex-1 resize-none border-0 bg-transparent py-1 text-xs leading-5 max-sm:py-1.5 max-sm:text-[1.0625rem] max-sm:leading-6 text-slate-900 placeholder:text-slate-400 !outline-none focus:ring-0 dark:text-text dark:placeholder:text-muted"
-      />
-      <DictationMic round="phone" dictation={dictation} disabled={busy} />
-      <button
-        type="submit"
-        disabled={(!draft.trim() && !dictation.active) || busy}
-        aria-label={placeholder ? "Enviar mensaje" : "Enviar mensaje sobre esta página"}
-        className={mobile ? mobileSendButton : iconButton}
-      >
-        {busy ? <Icon icon={CircleNotch} className="size-4 animate-spin" /> : <Icon icon={ArrowUp} className="size-4" />}
-      </button>
-    </form>
   );
 }
 
@@ -930,6 +781,7 @@ const PdfPageCanvas = memo(function PdfPageCanvas({
   doc,
   pageNum,
   scale,
+  easing,
   render,
   artifactId,
   artifactTitle,
@@ -940,6 +792,8 @@ const PdfPageCanvas = memo(function PdfPageCanvas({
   doc: PDFDocumentProxy;
   pageNum: number;
   scale: number;
+  // The size changes at the pace of the panel.
+  easing: boolean;
   render: boolean;
   artifactId?: string;
   artifactTitle?: string;
@@ -948,8 +802,11 @@ const PdfPageCanvas = memo(function PdfPageCanvas({
   onCanvas: (pageNum: number, c: HTMLCanvasElement | null) => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [size, setSize] = useState<{ w: number; h: number }>({ w: 595 * scale, h: 842 * scale });
-  const [spans, setSpans] = useState<TextSpan[]>([]);
+  // At scale 1. The page takes a new scale at once by stretching what it has
+  // drawn, and draws it again once the scale stops changing.
+  const [size, setSize] = useState({ w: 595, h: 842 });
+  const drawScale = useSettled(scale, easing ? PANEL_MOVE_MS : 80);
+  const [text, setText] = useState<{ scale: number; spans: TextSpan[] }>({ scale, spans: [] });
 
   useEffect(() => {
     onCanvas(pageNum, canvasRef.current);
@@ -966,33 +823,38 @@ const PdfPageCanvas = memo(function PdfPageCanvas({
         const [pdfjs, page] = await Promise.all([loadPdfJs(), doc.getPage(pageNum)]);
         if (cancelled) return;
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
-        const vp = page.getViewport({ scale });
-        setSize({ w: vp.width, h: vp.height });
-        const canvas = canvasRef.current;
-        if (!canvas) return;
-        const hiVp = page.getViewport({ scale: scale * dpr });
-        canvas.width = Math.ceil(hiVp.width);
-        canvas.height = Math.ceil(hiVp.height);
-        const ctx = canvas.getContext("2d");
+        const vp = page.getViewport({ scale: drawScale });
+        setSize({ w: vp.width / drawScale, h: vp.height / drawScale });
+        const hiVp = page.getViewport({ scale: drawScale * dpr });
+        // It is drawn apart, so the page never goes blank in between.
+        const next = document.createElement("canvas");
+        next.width = Math.ceil(hiVp.width);
+        next.height = Math.ceil(hiVp.height);
+        const ctx = next.getContext("2d");
         if (!ctx) return;
-        ctx.fillStyle = "#ffffff";
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-        renderTask = page.render({ canvasContext: ctx, canvas, viewport: hiVp });
+        ctx.fillStyle = paletteColor("--color-white");
+        ctx.fillRect(0, 0, next.width, next.height);
+        renderTask = page.render({ canvasContext: ctx, canvas: next, viewport: hiVp });
         await renderTask.promise;
-        if (cancelled) return;
+        const canvas = canvasRef.current;
+        if (cancelled || !canvas) return;
+        canvas.width = next.width;
+        canvas.height = next.height;
+        canvas.getContext("2d")?.drawImage(next, 0, 0);
+        next.width = next.height = 0;
         const tc = await page.getTextContent();
         if (cancelled) return;
-        const next: TextSpan[] = [];
+        const spans: TextSpan[] = [];
         for (const item of tc.items) {
           if (!("str" in item) || !item.str) continue;
           const tx = pdfjs.Util.transform(vp.transform, item.transform);
           const fontSize = Math.hypot(tx[0]!, tx[1]!) || Math.hypot(tx[2]!, tx[3]!) || 12;
           const left = tx[4]!;
           const top = tx[5]! - fontSize;
-          const width = item.width ? item.width * scale : 0;
-          next.push({ str: item.str, left, top, fontSize, width });
+          const width = item.width ? item.width * drawScale : 0;
+          spans.push({ str: item.str, left, top, fontSize, width });
         }
-        setSpans(next);
+        setText({ scale: drawScale, spans });
       } catch {
         // Cancelled or destroyed
       }
@@ -1002,23 +864,23 @@ const PdfPageCanvas = memo(function PdfPageCanvas({
       cancelled = true;
       renderTask?.cancel();
     };
-  }, [doc, pageNum, scale, render]);
+  }, [doc, pageNum, drawScale, render]);
 
   return (
-    <div className="relative" style={{ width: size.w, height: size.h }}>
+    <div className={`relative ${easing ? "transition-[width,height] duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none" : ""}`} style={{ width: size.w * scale, height: size.h * scale }}>
       <canvas
         ref={canvasRef}
-        style={{ width: size.w, height: size.h }}
-        className="block rounded bg-white shadow-sm ring-1 ring-slate-200 dark:ring-border"
+        className="block size-full rounded bg-white shadow-sm ring-1 ring-slate-200 dark:ring-border"
       />
-      {!disableTextSelect && spans.length > 0 && (
+      {!disableTextSelect && !easing && text.spans.length > 0 && (
         <div
-          className="absolute inset-0 overflow-hidden select-text"
+          className="absolute left-0 top-0 origin-top-left overflow-hidden select-text"
+          style={{ width: size.w * text.scale, height: size.h * text.scale, transform: text.scale === scale ? undefined : `scale(${scale / text.scale})` }}
           data-artifact-id={artifactId}
           data-artifact-title={artifactTitle}
           data-artifact-page={pageNum}
         >
-          {spans.map((s, i) => {
+          {text.spans.map((s, i) => {
             const q = searchQuery?.trim();
             const hit = !!q && s.str.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().includes(q.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase());
             return (
@@ -1034,7 +896,7 @@ const PdfPageCanvas = memo(function PdfPageCanvas({
                   color: "transparent",
                   width: s.width > 0 ? s.width : undefined,
                 }}
-                className={`selection:bg-blue-500/30 ${hit ? "rounded-xs bg-amber-300/60" : ""}`}
+                className={`selection:bg-accent-mark/30 ${hit ? "rounded-xs bg-mark" : ""}`}
               >
                 {s.str}
               </span>
@@ -1074,7 +936,7 @@ function PdfThumb({
         canvas.height = Math.ceil(vp.height);
         const ctx = canvas.getContext("2d");
         if (!ctx) return;
-        ctx.fillStyle = "#ffffff";
+        ctx.fillStyle = paletteColor("--color-white");
         ctx.fillRect(0, 0, canvas.width, canvas.height);
         task = page.render({ canvasContext: ctx, canvas, viewport: vp });
         await task.promise;
@@ -1094,7 +956,7 @@ function PdfThumb({
       onClick={onClick}
       className={`flex w-full flex-col items-center gap-1 rounded-md p-1 transition ${
         active
-          ? "bg-blue-50 ring-2 ring-blue-500 dark:bg-blue-950/40"
+          ? "bg-accent-subtle ring-2 ring-accent-mark"
           : matched
             ? "bg-warning-subtle ring-1 ring-warning-border"
             : "hover:bg-slate-200/70 dark:hover:bg-raised"

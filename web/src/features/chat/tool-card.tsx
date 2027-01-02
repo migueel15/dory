@@ -106,7 +106,7 @@ export function TodoCard({ m }: { m: Message }) {
         {todos.map((x, i) => (
           <li key={i} className="flex items-start gap-2 text-[0.8125rem]">
             {x.status === "completed" ? <Icon icon={CheckCircle} weight="fill" className="mt-0.5 size-4 shrink-0 text-success-text" />
-              : x.status === "in_progress" ? <Icon icon={CircleNotch} className="mt-0.5 size-4 shrink-0 animate-spin text-blue-500" />
+              : x.status === "in_progress" ? <Icon icon={CircleNotch} className="mt-0.5 size-4 shrink-0 animate-spin text-info" />
               : <Icon icon={Circle} className="mt-0.5 size-4 shrink-0 text-slate-300 dark:text-border-strong" />}
             <span className={x.status === "completed" ? "text-slate-400 line-through" : x.status === "in_progress" ? "font-medium text-slate-900 dark:text-white" : "text-slate-600 dark:text-text-secondary"}>{x.status === "in_progress" && x.active ? x.active : x.text}</span>
           </li>

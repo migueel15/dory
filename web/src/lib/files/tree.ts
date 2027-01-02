@@ -81,7 +81,7 @@ export function statusColorClass(code: string | undefined): string {
     case "?":
       return "text-success-text";
     case "R":
-      return "text-sky-600 dark:text-sky-400";
+      return "text-info-text";
     case "D":
       return "text-danger-text";
     case "U":

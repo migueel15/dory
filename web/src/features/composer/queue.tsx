@@ -1,10 +1,11 @@
-import { FileText,Lightning,Pause,PencilSimple,Trash } from "@phosphor-icons/react";
+import { FilePdf,FileText,Lightning,Pause,PencilSimple,Trash } from "@phosphor-icons/react";
 import { Icon } from "../../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect,useRef,useState } from "react";
 import { api,type Attachment,type Message,type ThreadView } from "../../api/client";
 import { qk } from "../../api/queries/keys";
 import { useQueueAction } from "../../api/queries/threads";
+import { useFileMenu } from "../../components/file-menu";
 import { HoverCard } from "../../components/tooltip";
 import { ErrorText } from "../../components/ui";
 import { iconBtn } from "../chat/chat";
@@ -13,6 +14,7 @@ import { MessageParts } from "../chat/message-parts";
 import type { DraftQuote } from "../chat/quote-selection";
 import { agentNote } from "../chat/subagents";
 import { splitAnswer } from "../chat/ask";
+import { isPdf, useOpenPdfAttachment } from "../artifacts/use-open-pdf";
 import { useComposerFiles } from "./composer-files";
 import { DictationField } from "./dictation-field";
 import { useDictationInProgress } from "./local-dictation";
@@ -62,7 +64,9 @@ function QueuedAnswer({ card, canRun, onRun, onCancel }: { card?: Message; canRu
 function QueuedEditor({ threadId, initialText, initialFiles, onCancel, onSave }: { threadId: string; initialText: string; initialFiles: Attachment[]; onCancel: () => void; onSave: (text: string, files: string[]) => void }) {
   const [draft, setDraft] = useState(initialText);
   const dictating = useDictationInProgress();
+  const openPdf = useOpenPdfAttachment(threadId);
   const attach = useComposerFiles((file) => api.upload(threadId, file), {
+    openPdf,
     initial: initialFiles,
     previewUrl: (a) => api.attachmentUrl(threadId, a.id),
   });
@@ -116,6 +120,8 @@ export function QueuedRow({ threadId, text, files, canSteer, paused, held, onSte
   // A result from another agent waits as its one-line summary.
   const note = agentNote({ id: "", role: "user", text, streaming: false, created_at: "" });
   const [editing, setEditing] = useState(false);
+  const menu = useFileMenu();
+  const openPdf = useOpenPdfAttachment(threadId);
   const editingRef = useRef(false);
   const resumeRef = useRef(onResume);
   editingRef.current = editing;
@@ -154,19 +160,21 @@ export function QueuedRow({ threadId, text, files, canSteer, paused, held, onSte
             {files.map((f) => {
               const url = api.attachmentUrl(threadId, f.id);
               return (
-                <a key={f.id} href={url} target="_blank" rel="noreferrer" title={f.name}
+                <a key={f.id} href={url} target="_blank" rel="noreferrer" title={f.name} {...menu.props({ url, name: f.name, image: f.mime.startsWith("image/") })}
+                  onClick={isPdf(f) ? (e) => { e.preventDefault(); openPdf(f); } : undefined}
                   className="group relative flex items-center gap-1.5 overflow-hidden rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-600 hover:border-slate-300 dark:border-border dark:bg-raised dark:text-text-secondary">
                   {f.mime.startsWith("image/") ? (
                     <img src={url} alt={f.name} className="size-10 shrink-0 object-cover" />
                   ) : (
                     <span className="inline-flex items-center gap-1 px-2 py-1.5">
-                      <Icon icon={FileText} className="size-3.5 shrink-0 text-slate-400 dark:text-muted" />
+                      <Icon icon={isPdf(f) ? FilePdf : FileText} className={`size-3.5 shrink-0 ${isPdf(f) ? "text-artifact-pdf" : "text-slate-400 dark:text-muted"}`} />
                       <span className="max-w-36 truncate">{f.name}</span>
                     </span>
                   )}
                 </a>
               );
             })}
+            {menu.node}
           </div>
         )}
       </div>

@@ -83,17 +83,17 @@ export function ValueDiff({ items }: { items: { label: string; text: string }[] 
         onPointerLeave={() => setAnchor(null)}
         onFocus={(e) => setAnchor(e.currentTarget)}
         onBlur={() => setAnchor(null)}
-        className="shrink-0 text-warning-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        className="shrink-0 text-warning-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-mark"
       >
         <Icon icon={Warning} weight="fill" className="size-4" aria-hidden="true" />
       </span>
       <HoverCard anchor={anchor}>
-        <p className="font-semibold text-amber-300 dark:text-warning-text">Difiere entre nodos</p>
+        <p className="font-semibold text-warning-text">Difiere entre nodos</p>
         <div className="mt-1 grid grid-cols-[auto_auto] items-center gap-x-4 gap-y-0.5">
           {items.map((i) => (
             <div key={i.label} className="contents">
               <span className="text-slate-300 dark:text-text-secondary">{i.label}</span>
-              <span className="font-mono font-medium text-white dark:text-text">{i.text}</span>
+              <span className="font-medium text-white dark:text-text">{i.text}</span>
             </div>
           ))}
         </div>

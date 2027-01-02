@@ -1,5 +1,4 @@
-import { FileText } from "@phosphor-icons/react";
-import { Icon } from "../../components/icon";
+import { artifactKind, ArtifactTile } from "../../components/artifact-kind";
 import type { Message } from "../../api/client";
 import { useThreadArtifacts } from "../../api/queries/artifacts";
 import { events } from "../../lib/store";
@@ -21,13 +20,6 @@ const ARTIFACT_TOOLS = new Set([
   "artifact_rename",
   "artifact_link",
 ]);
-
-const KIND_LABEL: Record<string, string> = {
-  document: "Documento",
-  whiteboard: "Pizarra",
-  pdf: "PDF",
-  app: "App",
-};
 
 const ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ARTIFACT_TOOL_RE = /(?:^|[_\s.:/])artifact_(?:create|write|edit|rename|link)$/;
@@ -127,7 +119,7 @@ export function ArtifactCard({ threadId, artifact }: { threadId: string; artifac
   const live = list?.find((a) => a.id === artifact.id);
   const title = live?.title || artifact.title || "Artefacto";
   const kind = live?.kind || artifact.kind || "document";
-  const kindLabel = KIND_LABEL[kind] ?? kind;
+  const kindLabel = artifactKind(kind).label;
 
   const open = () => {
     if (!threadId) return;
@@ -138,11 +130,9 @@ export function ArtifactCard({ threadId, artifact }: { threadId: string; artifac
     <button
       type="button"
       onClick={open}
-      className="group/artifact flex w-full max-w-md items-center gap-3 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-left transition-colors hover:border-slate-300 hover:bg-slate-50 dark:border-border dark:bg-surface dark:hover:border-slate-600 dark:hover:bg-raised"
+      className="group/artifact flex w-full max-w-md items-center gap-3 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-left transition-colors hover:border-slate-300 hover:bg-slate-50 dark:border-border dark:bg-surface dark:hover:border-border-strong dark:hover:bg-raised"
     >
-      <span className="grid size-10 shrink-0 place-items-center rounded-lg border border-slate-200 bg-slate-50 text-slate-600 dark:border-border dark:bg-raised dark:text-text-secondary">
-        <Icon icon={FileText} className="size-5" aria-hidden="true" />
-      </span>
+      <ArtifactTile kind={kind} className="size-10" />
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm font-medium text-slate-900 dark:text-text">{title}</span>
         <span className="block truncate text-xs text-slate-500 dark:text-muted">{kindLabel}</span>

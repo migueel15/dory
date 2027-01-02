@@ -80,7 +80,7 @@ export function TooltipHost() {
   if (!target) return null;
   return createPortal(
     <div ref={tip} role="tooltip" style={pos ?? { left: 0, top: 0, visibility: "hidden" }}
-      className={`tip-in pointer-events-none fixed z-[100] max-w-xs whitespace-pre-line rounded-md bg-slate-900 px-2.5 py-1.5 ${target.text.includes("\n") ? "text-left" : "text-center"} text-xs font-medium leading-snug text-white shadow-lg dark:bg-raised dark:text-text`}>
+      className={`on-dark tip-in pointer-events-none fixed z-[100] max-w-xs whitespace-pre-line rounded-md bg-slate-900 px-2.5 py-1.5 ${target.text.includes("\n") ? "text-left" : "text-center"} text-xs font-medium leading-snug text-white shadow-lg dark:bg-raised dark:text-text`}>
       {target.text}
     </div>,
     target.el.closest("dialog") ?? document.body,
@@ -112,7 +112,7 @@ export function HoverCard({ anchor, children, side = "top", edge, gap: sideGap =
   if (!anchor) return null;
   return createPortal(
     <div ref={card} role="tooltip" style={pos ?? { left: 0, top: 0, visibility: "hidden" }} data-hover-card onPointerEnter={onPointerEnter} onPointerLeave={onPointerLeave}
-      className={`tip-in ${interactive ? "" : "pointer-events-none"} fixed z-[100] rounded-md bg-slate-900 px-2.5 py-1.5 text-xs text-white shadow-lg dark:bg-raised dark:text-text`}>
+      className={`on-dark tip-in ${interactive ? "" : "pointer-events-none"} fixed z-[100] rounded-md bg-slate-900 px-2.5 py-1.5 text-xs text-white shadow-lg dark:bg-raised dark:text-text`}>
       {children}
     </div>,
     anchor.closest("dialog") ?? document.body,

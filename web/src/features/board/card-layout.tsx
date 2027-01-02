@@ -31,13 +31,13 @@ export function status(c: BoardCard): { text: string; cls: string; busy?: boolea
   if (c.threads.some((t) => t.status === "working")) {
     const planning = c.reason === "planning" || c.threads.filter((t) => t.status === "working").every((t) => t.kind === "plan");
     return planning
-      ? { text: "Planificando", cls: "text-indigo-600 dark:text-indigo-400" }
-      : { text: "Trabajando", cls: "text-blue-600 dark:text-blue-400" };
+      ? { text: "Planificando", cls: "text-accent-text" }
+      : { text: "Trabajando", cls: "text-info-text" };
   }
   if (c.threads.some((t) => t.status === "waiting" || (t.pending_questions ?? 0) > 0)) return { text: "Te necesita", cls: "text-warning-text" };
   if (c.threads.some((t) => t.status === "error")) return { text: "Hilo fallido", cls: "text-danger-text" };
-  if (c.column === "needs_you" && c.reason === "ready_to_validate") return { text: "Lista para validar", cls: "text-indigo-600 dark:text-indigo-400" };
-  if (c.column === "needs_you" && c.reason === "plan_pending") return { text: "Plan pendiente", cls: "text-indigo-600 dark:text-indigo-400" };
+  if (c.column === "needs_you" && c.reason === "ready_to_validate") return { text: "Lista para validar", cls: "text-accent-text" };
+  if (c.column === "needs_you" && c.reason === "plan_pending") return { text: "Plan pendiente", cls: "text-accent-text" };
   if (c.column === "needs_you" && c.reason === "implemented_no_pr") return { text: "Sin PR · Validar", cls: "text-warning-text" };
   if (c.column === "needs_you" && c.reason === "pr_closed_unmerged") return { text: "PR cerrada", cls: "text-danger-text" };
   const p = c.pull;

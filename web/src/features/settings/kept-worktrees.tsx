@@ -80,7 +80,7 @@ export function KeptWorktrees() {
                   {k.project_name && <span className="truncate">{k.project_name}</span>}
                   {k.project_name && k.branch && <span aria-hidden="true">·</span>}
                   {k.branch && (
-                    <span className="inline-flex min-w-0 items-center gap-1 font-mono">
+                    <span className="inline-flex min-w-0 items-center gap-1">
                       <Icon icon={GitBranch} className="size-3 shrink-0" />
                       <span className="truncate">{k.branch}</span>
                     </span>

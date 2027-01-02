@@ -53,14 +53,14 @@ export function CodeRefCard({ data }: { data: CodeRefData }) {
   return (
     <div className="w-[min(36rem,calc(100vw-2rem))] space-y-1.5 text-left">
       <p className="truncate font-mono text-[0.6875rem] text-slate-300 dark:text-muted">{data.path}<span className="opacity-70">:{lineLabel(data.start, data.end)}</span></p>
-      <pre className="code-dark max-h-64 overflow-auto overscroll-contain rounded bg-[#1e1e1e] py-1.5 font-mono text-[0.6875rem] leading-4 text-[#d4d4d4]">{data.code.split("\n").map((line, i) => {
+      <pre className="code-dark on-dark max-h-64 overflow-auto overscroll-contain rounded bg-code py-1.5 font-mono text-[0.6875rem] leading-4 text-code-text">{data.code.split("\n").map((line, i) => {
         // Lines from a diff start with their mark: + added, - removed, space kept.
         const mark = line[0] === "+" || line[0] === "-" || line[0] === " " ? line[0] : "";
         const body = mark ? line.slice(1) : line;
         const html = lang ? highlight(body, lang) : undefined;
         return (
           <div key={i} className={`flex px-2 ${mark === "+" ? "bg-success-subtle" : mark === "-" ? "bg-danger-subtle" : ""}`}>
-            <span aria-hidden="true" className={`w-3 shrink-0 select-none ${mark === "+" ? "text-emerald-400" : mark === "-" ? "text-red-400" : "text-transparent"}`}>{mark || " "}</span>
+            <span aria-hidden="true" className={`w-3 shrink-0 select-none ${mark === "+" ? "text-success-text" : mark === "-" ? "text-danger-text" : "text-transparent"}`}>{mark || " "}</span>
             {html !== undefined ? <span className="whitespace-pre" dangerouslySetInnerHTML={{ __html: html || " " }} /> : <span className="whitespace-pre">{body || " "}</span>}
           </div>
         );

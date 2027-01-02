@@ -90,7 +90,7 @@ export function ShortcutsSettings({ node }: SectionProps) {
                     disabled={disabled}
                     data-dictation-shortcut-capture
                     aria-pressed={isEditing}
-                    className={isEditing ? "sm:h-8 border-accent text-accent dark:border-accent dark:text-accent-text" : "sm:h-8 font-mono text-xs leading-none"}
+                    className={isEditing ? "sm:h-8 border-accent-mark text-accent dark:border-accent-mark dark:text-accent-text" : "sm:h-8 text-xs leading-none"}
                     onClick={(e) => { e.currentTarget.focus(); setEditing(command.id); setError(""); }}
                     onBlur={() => setEditing(null)}
                     onKeyDown={(e) => {

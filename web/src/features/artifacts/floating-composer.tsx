@@ -1,6 +1,7 @@
-import { CaretDown,CaretRight,CircleNotch } from "@phosphor-icons/react";
-import { Icon } from "../../components/icon";
+import { ChatText,CircleNotch } from "@phosphor-icons/react";
+import { Icon,IconDot } from "../../components/icon";
 import { useEffect,useLayoutEffect,useRef,useState,type ReactNode } from "react";
+import type { Artifact } from "../../api/client";
 import { useThreadLive } from "../../api/live";
 import { useThreadView } from "../../api/queries/hooks";
 import { Md } from "../../components/markdown";
@@ -8,11 +9,14 @@ import { ErrorText,uuid } from "../../components/ui";
 import { addDraftQuote,removeDraftQuotes,useDraftQuotes } from "../../lib/draft-quotes";
 import { QuoteSelection,type ArtifactQuoteRef,type CodeRef } from "../chat/quote-selection";
 import { Composer } from "../composer/composer";
+import { useThreadActivity } from "../../api/activity";
+import { useOutside } from "../composer/model-picker";
 import { RefOpeners } from "../thread/ref-openers";
+import { artifactControl } from "./artifact-composer";
+import { ArtifactTarget,type TargetBox } from "./artifact-target";
+import type { ActivePdfContext } from "./pdf-page-chip";
 
-// FloatingComposer is the box of a thread floating over a full screen
-// artifact, with what the agent is doing and its last answer above it.
-export function FloatingComposer({ threadId, onSent, above, disableQuoteSelection }: { threadId: string; onSent?: () => void; above?: ReactNode; disableQuoteSelection?: boolean }) {
+export function FloatingComposer({ threadId, artifact, pdf, target, onSent }: { threadId: string; artifact: Artifact; pdf: ActivePdfContext | null; target?: (box: TargetBox) => ReactNode; onSent?: () => void }) {
   useThreadLive(threadId);
   const view = useThreadView(threadId, { staleTime: 5_000 });
   const t = view.data;
@@ -27,49 +31,72 @@ export function FloatingComposer({ threadId, onSent, above, disableQuoteSelectio
   }, [quotes.length]);
   const quote = (text: string, reply: string, code?: CodeRef, artifact?: ArtifactQuoteRef) => addDraftQuote(threadId, { id: uuid(), text, reply, code, artifact });
   const [open, setOpen] = useState(false);
-  const answer = [...(t?.messages ?? [])].reverse().find((m) => m.role === "assistant" && m.text.trim())?.text;
-  const previewLine = answer?.split("\n")[0]?.replace(/[*_`#]+/g, "").trim();
+  const statusBox = useOutside(open, () => setOpen(false));
+  const last = t && [...t.messages].reverse().find((m) => m.role === "assistant" && m.text.trim());
+  // The tab says what the agent is doing, so it shows only what that turn has written.
+  const asked = t && [...t.messages].reverse().find((m) => m.role === "user");
+  const pending = !!t?.running && !!last && !!asked && t.messages.indexOf(last) < t.messages.indexOf(asked);
+  const answer = pending ? undefined : last?.text;
+  const activity = useThreadActivity(threadId);
+  const needsYou = t?.status === "waiting" || (t?.pending_questions ?? 0) > 0;
+  const state = needsYou ? "Te necesita" : t?.running ? "Trabajando" : t?.status === "error" ? "Error" : "";
+  // The dot marks an answer finished since the box opened and not looked at yet.
+  const [seen, setSeen] = useState<string>();
+  const loaded = !!t;
+  useEffect(() => { if (loaded && (open || seen === undefined)) setSeen(last?.id ?? ""); }, [loaded, open, seen, last?.id]);
+  const unread = !open && !t?.running && !!last && seen !== undefined && last.id !== seen;
+  const dot = needsYou ? "warning" : t?.status === "error" ? "danger" : unread ? "info" : null;
   const scroll = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => { if (scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight; }, [open, answer]);
-  const statusHeader = t && (
-    <div className="overflow-hidden rounded-t-3xl border-b border-slate-200/70 dark:border-border/70">
-      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex w-full items-center gap-2 px-4 py-2 text-left text-xs text-slate-500 hover:bg-slate-50/70 dark:text-muted dark:hover:bg-raised/40">
-        {open ? <Icon icon={CaretDown} className="size-3 shrink-0" /> : <Icon icon={CaretRight} className="size-3 shrink-0" />}
-        {t.running && <Icon icon={CircleNotch} className="size-3.5 shrink-0 animate-spin text-blue-500" />}
-        <span className="shrink-0 font-medium text-slate-700 dark:text-text-secondary">{(t.status === "waiting" || (t.pending_questions ?? 0) > 0) ? "Te necesita" : t.running ? "Trabajando" : t.status === "error" ? "Error" : "Inactivo"}</span>
-        {!open && previewLine && <span className="min-w-0 truncate">{previewLine}</span>}
-      </button>
-      {open && (
-        <div
-          ref={scroll}
-          onClick={(e) => {
-            if (window.getSelection()?.toString()) return;
-            if ((e.target as HTMLElement).closest("a, button")) return;
-            setOpen(false);
-          }}
-          className="max-h-[35dvh] cursor-pointer overflow-y-auto border-t border-slate-200/70 px-4 py-2.5 text-sm dark:border-border/70"
-        >
-          {answer ? <Md>{answer}</Md> : <p className="text-slate-500 dark:text-muted">Sin respuesta todavía.</p>}
-        </div>
-      )}
-    </div>
+  const trigger = useRef<HTMLButtonElement>(null);
+  // It follows what is being written; a finished answer is read from the start.
+  const fromStart = !t?.running;
+  useLayoutEffect(() => { if (scroll.current && !fromStart) scroll.current.scrollTop = scroll.current.scrollHeight; }, [open, answer, fromStart]);
+  useLayoutEffect(() => { if (open && fromStart && scroll.current) scroll.current.scrollTop = 0; }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  const news = needsYou ? "Te necesita" : t?.running ? activity ?? "Trabajando…" : t?.status === "error" ? "Error" : unread ? "Ha respondido" : "";
+  const status = news ? { text: news, quiet: !!t?.running && !needsYou, open: () => setOpen(!open) } : undefined;
+  const content = answer ? <Md>{answer}</Md> : <p className="text-slate-500 dark:text-muted">{pending ? "Todavía no ha escrito nada." : "Sin respuesta todavía."}</p>;
+  const responseLabel = [open ? "Ocultar última respuesta" : "Ver última respuesta", state || (unread && "Nueva respuesta")].filter(Boolean).join(" · ");
+  const response = (
+    <button ref={trigger} type="button" onClick={() => setOpen(!open)} aria-expanded={open}
+      title={responseLabel} aria-label={responseLabel} className={artifactControl}>
+      <span className="relative">
+        <Icon icon={ChatText} weight={open ? "fill" : "regular"} className="size-5" />
+        {dot && <IconDot tone={dot} />}
+        {t?.running && !needsYou && <Icon icon={CircleNotch} className="absolute -right-1 -top-1 size-3 animate-spin text-info" />}
+      </span>
+    </button>
   );
   return (
-    <FloatingBox>
-      {t?.local && !disableQuoteSelection && <QuoteSelection scope={threadId} onQuote={quote} />}
-      {above}
+    <>
+      {t?.local && <QuoteSelection scope={threadId} onQuote={quote} />}
       <ErrorText error={view.error} />
-      {t && (t.local ? <RefOpeners thread={t} onOpen={onSent}><Composer key={t.id} t={t} header={statusHeader} onSent={onSent ?? (() => {})} area={area} quotes={quotes} onRemoveQuotes={(ids) => removeDraftQuotes(threadId, ids)} /></RefOpeners>
-        : <p className="mx-3 my-3 rounded-md bg-warning-subtle px-3 py-2 text-sm text-warning-text">Este hilo corre en otro nodo.</p>)}
-    </FloatingBox>
+      {t && (t.local ? (
+        <RefOpeners thread={t} onOpen={onSent}>
+          <div ref={statusBox} data-answer-open={open || undefined} className="relative flex min-h-0 flex-col" onKeyDown={(e) => {
+            if (open && e.key === "Escape") { e.stopPropagation(); setOpen(false); trigger.current?.focus(); }
+          }}>
+            <Composer t={t} artifact={{ ref: artifact, pdf, response,
+              answer: { open, content: (
+                <div ref={scroll} role="region" aria-label="Última respuesta" tabIndex={0}
+                  className="max-h-[min(18.75rem,40dvh)] min-h-0 overflow-y-auto overscroll-contain border-b border-slate-200 px-3.5 py-2.5 text-[0.8125rem] leading-5 text-slate-900 dark:border-border-strong dark:text-text [&>div]:space-y-2 [&>div>:first-child]:!mt-0 [&>div]:!text-[0.8125rem] [&>div]:!leading-5 [&_:is(h1,h2)]:!mt-3 [&_:is(h1,h2)]:!text-sm [&_:is(h3,h4)]:!mt-2 [&_:is(h3,h4)]:!text-[0.8125rem] [&_:not(pre)>code]:!bg-slate-200/70 dark:[&_:not(pre)>code]:!bg-hover">
+                  {content}
+                </div>
+              ) },
+              target: (box) => <ArtifactTarget thread={t.title ?? ""} status={status}>{target?.(box)}</ArtifactTarget> }} onSent={() => { setOpen(false); onSent?.(); }} area={area}
+              quotes={quotes} onRemoveQuotes={(ids) => removeDraftQuotes(threadId, ids)} />
+          </div>
+        </RefOpeners>
+      ) : <p className="m-3 rounded-md bg-warning-subtle px-3 py-2 text-sm text-warning-text">Este hilo corre en otro nodo.</p>)}
+    </>
   );
 }
 
-// FloatingBox centres its content at the bottom, over the artifact.
-export function FloatingBox({ children }: { children: ReactNode }) {
+// FloatingBox centres the one-line box at the bottom, over the artifact. grow
+// opens it out of the pill the artifact had there in the panel.
+export function FloatingBox({ children, grow }: { children: ReactNode; grow?: boolean }) {
   return (
-    <div className="pointer-events-none absolute inset-x-0 bottom-0 z-30 flex flex-col items-center max-sm:px-2 max-sm:pb-2">
-      <div className="pointer-events-auto cursor-auto w-full max-w-[55.2rem]">{children}</div>
+    <div data-keyboard="dock" className="pointer-events-none absolute inset-x-0 bottom-0 z-30 flex max-h-full flex-col items-center px-2 pb-2 sm:px-4 sm:pb-4">
+      <div className={`${grow ? "box-grow" : ""} flex min-h-0 w-full max-w-[46rem] cursor-auto flex-col [&>*]:pointer-events-auto`}>{children}</div>
     </div>
   );
 }

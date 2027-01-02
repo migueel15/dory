@@ -104,7 +104,7 @@ export function RelayRepos({ copy }: { copy: (text: string, label: string) => Re
           <p className="text-sm text-slate-600 dark:text-text-secondary">
             Se creará un webhook en GitHub para los siguientes repositorios:
           </p>
-          <ul className="max-h-60 divide-y divide-slate-200 overflow-y-auto rounded-lg border border-slate-200 font-mono text-xs dark:divide-border dark:border-border">
+          <ul className="max-h-60 divide-y divide-slate-200 overflow-y-auto rounded-lg border border-slate-200 text-xs dark:divide-border dark:border-border">
             {unconnected.map((slug) => (
               <li key={slug} className="px-3 py-2 text-slate-900 dark:text-text">{slug}</li>
             ))}
@@ -160,7 +160,7 @@ function RepoRow({ repo, onConnected }: { repo: RepoStatus; onConnected: (r: Con
     <div className="space-y-1.5 px-4 py-2.5">
       <div className="flex min-h-9 flex-wrap items-center justify-between gap-2 sm:min-h-0">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <span className="min-w-0 break-all font-mono text-sm font-medium text-slate-900 dark:text-text">{repo.repo}</span>
+          <span className="min-w-0 break-all text-sm font-medium text-slate-900 dark:text-text">{repo.repo}</span>
           {repo.mode === "relay" && <StatusPill tone="green">Webhook activo</StatusPill>}
           {repo.hook === "manual" && <StatusPill>Manual</StatusPill>}
           {repo.hook === "failed" && <StatusPill tone="red">Webhook fallido</StatusPill>}
@@ -177,7 +177,7 @@ function RepoRow({ repo, onConnected }: { repo: RepoStatus; onConnected: (r: Con
         </div>
       </div>
       {repo.error && (
-        <p role="alert" className="break-words text-xs text-amber-700 dark:text-amber-400" title={repo.error}>
+        <p role="alert" className="break-words text-xs text-warning-text" title={repo.error}>
           {friendlyRepoError(repo.error)}
         </p>
       )}
@@ -206,7 +206,7 @@ function Connect({ suggestions, onClose, onDone }: { suggestions: string[]; onCl
                   key={slug}
                   type="button"
                   variant={repo.trim().toLowerCase() === slug ? "default" : "ghost"}
-                  className="font-mono text-xs sm:h-8"
+                  className="text-xs sm:h-8"
                   disabled={connect.isPending}
                   onClick={() => setRepo(slug)}
                 >

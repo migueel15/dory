@@ -21,7 +21,7 @@ export function SyncFailedRecovery({ t }: { t: ThreadView }) {
     <div
       role="region"
       aria-label="Error de sincronización con origin"
-      className="mt-3 flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-warning-border bg-warning-subtle px-3.5 py-2.5 text-sm text-amber-950 dark:text-amber-200"
+      className="mt-3 flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-warning-border bg-warning-subtle px-3.5 py-2.5 text-sm text-warning-text"
     >
       <div className="min-w-0 flex-1 space-y-0.5 text-xs leading-relaxed">
         <p className="font-medium">
@@ -38,7 +38,7 @@ export function SyncFailedRecovery({ t }: { t: ThreadView }) {
           type="button"
           disabled={resume.isPending}
           onClick={() => resume.mutate({})}
-          className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-amber-900 px-3 text-xs font-medium text-white transition-colors hover:bg-amber-800 disabled:opacity-50 dark:bg-amber-500/20 dark:text-amber-200 dark:hover:bg-amber-500/30"
+          className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-warning-text px-3 text-xs font-medium text-white transition-colors hover:bg-warning-text/90 disabled:opacity-50 dark:text-canvas"
         >
           <Icon icon={ArrowClockwise} className={`size-3.5 ${resume.isPending ? "animate-spin" : ""}`} />
           Reintentar
@@ -47,7 +47,7 @@ export function SyncFailedRecovery({ t }: { t: ThreadView }) {
           type="button"
           disabled={resume.isPending}
           onClick={() => resume.mutate({ skip_sync: true })}
-          className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-warning-border bg-white/80 px-3 text-xs font-medium text-amber-950 transition-colors hover:bg-warning-subtle disabled:opacity-50 dark:bg-transparent dark:text-amber-200 dark:hover:bg-amber-950/50"
+          className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-warning-border bg-white/80 px-3 text-xs font-medium text-warning-text transition-colors hover:bg-warning-subtle disabled:opacity-50 dark:bg-transparent dark:hover:bg-warning/15"
         >
           <Icon icon={Play} className="size-3.5" />
           Continuar sin sincronizar

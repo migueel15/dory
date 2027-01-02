@@ -157,14 +157,14 @@ function NodeProviders({ node, onBack }: { node: string; onBack?: () => void }) 
                         type="button"
                         onClick={() => setSelected(p.id)}
                         aria-current={active ? "true" : undefined}
-                        className="flex min-h-11 min-w-0 flex-1 items-center gap-2.5 rounded-md text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:min-h-0 sm:py-0.5"
+                        className="flex min-h-11 min-w-0 flex-1 items-center gap-2.5 rounded-md text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-mark sm:min-h-0 sm:py-0.5"
                       >
                         <ProviderIcon driver={driver(p)} />
                         <span className="min-w-0 flex-1">
                           <span className="flex items-baseline gap-1.5">
                             <span className="truncate text-sm font-medium text-slate-900 dark:text-text">{p.name}</span>
                             {p.installed && ver && (
-                              <span className="shrink-0 font-mono text-[0.6875rem] text-slate-500 dark:text-muted">{ver}</span>
+                              <span className="shrink-0 tabular-nums text-[0.6875rem] text-slate-500 dark:text-muted">{ver}</span>
                             )}
                           </span>
                           <span className="mt-0.5 flex items-center gap-1.5 text-xs text-slate-500 dark:text-muted">
@@ -357,7 +357,7 @@ function ProviderDetail({ node, provider: p }: { node: string; provider: Provide
           <ProviderIcon driver={driver(p)} />
           <h3 className="min-w-0 truncate text-base font-semibold text-slate-900 dark:text-text">{p.name}</h3>
           <StatusPill tone={st.tone}>{st.label}</StatusPill>
-          {p.installed && ver && <Badge><span className="font-mono">{ver}</span></Badge>}
+          {p.installed && ver && <Badge><span className="tabular-nums">{ver}</span></Badge>}
         </div>
         {p.account && (
           <div className="flex items-center justify-between gap-2 text-xs">

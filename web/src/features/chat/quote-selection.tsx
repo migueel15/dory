@@ -8,6 +8,8 @@ import { autosizeTextarea } from "../composer/composer-styles";
 import { DictationMic, DictationPreview } from "../composer/dictation-ui";
 import { hasDictationPopupOutside, isTextInput, useDictationShortcut } from "../composer/dictation-shortcut";
 import { ErrorText } from "../../components/ui";
+import type { BlockMark } from "../../lib/block-mark";
+import type { NormalizedRect } from "../../lib/zone-capture";
 
 // A quote is a piece of the chat, lines of a file in the diff/files panel, text from an artifact, or a visual zone.
 export type CodeRef = { path: string; start: number; end: number };
@@ -19,7 +21,17 @@ export type ZoneQuoteRef = {
   rect: { x: number; y: number; w: number; h: number };
   files: string[];
 };
-export type DraftQuote = { id: string; text: string; reply: string; code?: CodeRef; artifact?: ArtifactQuoteRef; zone?: ZoneQuoteRef;
+// Where a quote sits on its artifact, to keep its frame drawn while the message
+// waits. Each kind uses what follows its content: the page of a PDF, the
+// elements of a board, an element of the app or the text of the blocks.
+export type QuoteMark = { artifact: string } & (
+  | { kind: "page"; page: number; rect: NormalizedRect }
+  | { kind: "board"; ids: string[] }
+  | { kind: "app"; path: number[]; rect: NormalizedRect }
+  | { kind: "doc"; blocks: BlockMark[] }
+  | { kind: "code"; blocks: BlockMark[] }
+);
+export type DraftQuote = { id: string; text: string; reply: string; code?: CodeRef; artifact?: ArtifactQuoteRef; zone?: ZoneQuoteRef; mark?: QuoteMark;
   // origin identifies the source plan or conversation; side refers
   // to a whole side chat the agent can read by id.
   origin?: string; side?: { id: string; title: string } };
@@ -234,7 +246,7 @@ export function QuoteSelection({ scope, embedded = false, onAskSide, onQuote }: 
   if (!selection) return null;
   return createPortal(
     <div ref={panel} data-quote-ui role={editing ? "dialog" : "group"} aria-label={editing ? "Responder a la cita" : "Acciones de la selección"}
-      className={`fixed z-50 max-w-[calc(100vw-1rem)] rounded-xl border border-slate-200/90 bg-white/95 shadow-xl backdrop-blur-md dark:border-border-strong dark:bg-surface/95 ${editing ? "w-[min(24rem,calc(100vw-1rem))] p-1.5" : "flex items-center gap-0.5 p-1"}`}>
+      className={`popup fixed z-50 max-w-[calc(100vw-1rem)] ${editing ? "w-[min(24rem,calc(100vw-1rem))] p-1.5" : "flex items-center gap-0.5 p-1"}`}>
       {editing ? (
         <QuoteReply autoDictate={editing === "dictate"} onCancel={() => setEditing(undefined)} onAdd={append} />
       ) : (

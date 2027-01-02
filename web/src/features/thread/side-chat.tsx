@@ -20,7 +20,7 @@ export function SideTabLabel({ id }: { id: string }) {
   return (
     <span className="inline-flex items-center gap-1.5">
       <span className="truncate">{t?.title || "Chat lateral"}</span>
-      {t?.status === "working" && <span aria-label="Trabajando" className="size-2.5 shrink-0 animate-spin rounded-full border-2 border-blue-500 border-t-transparent" />}
+      {t?.status === "working" && <span aria-label="Trabajando" className="size-2.5 shrink-0 animate-spin rounded-full border-2 border-info border-t-transparent" />}
       {(t?.status === "waiting" || (t?.pending_questions ?? 0) > 0) && <span aria-label="Te necesita" className="size-1.5 shrink-0 rounded-full bg-warning" />}
       {t?.status === "error" && <span aria-label="Error" className="size-1.5 shrink-0 rounded-full bg-danger" />}
     </span>

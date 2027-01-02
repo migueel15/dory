@@ -2,8 +2,8 @@
 <html lang="es">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content" />
-    <meta name="theme-color" content="#ffffff" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
+    <meta name="theme-color" content="#f8fafc" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <link rel="manifest" href="/manifest.json" />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
@@ -12,7 +12,7 @@
     <title>Dory</title>
     <style>
       html { background: #f8fafc; }
-      html.dark { background: #0f0f11; }
+      html.dark { background: #07090d; }
     </style>
     <script>
       (function () {
@@ -25,7 +25,7 @@
           var t = localStorage.getItem("theme");
           var dark = t === "dark" || (t !== "light" && window.matchMedia("(prefers-color-scheme: dark)").matches);
           if (dark) root.classList.add("dark");
-          if (meta) meta.setAttribute("content", dark ? "#0f0f11" : "#ffffff");
+          if (meta) meta.setAttribute("content", dark ? "#07090d" : "#f8fafc");
 
           var scale = Number(localStorage.getItem("ui-scale"));
           if (!(scale >= 0.5 && scale <= 2)) scale = 1;

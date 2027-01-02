@@ -1,10 +1,10 @@
 // Shared classes of the message boxes (start screen, threads and phones).
-export const composerFrame = "relative z-10 rounded-3xl border border-slate-200 bg-white shadow-md data-[thread-drop-over]:border-accent data-[thread-drop-over]:ring-2 data-[thread-drop-over]:ring-accent/30 dark:border-raised dark:bg-surface";
+export const composerFrame = "relative z-10 rounded-3xl border border-slate-200 bg-white shadow-md data-[thread-drop-over]:border-accent-mark data-[thread-drop-over]:ring-2 data-[thread-drop-over]:ring-accent-mark/30 dark:border-raised dark:bg-surface";
 export const composerArea = "relative block max-h-60 w-full resize-none break-words bg-transparent px-4 pb-1 pt-3.5 text-[1rem] leading-6 !outline-none placeholder:text-slate-400";
 
-// mobileArea is the text of the phone box, for the field and for the layers
+// compactArea is the text of the one-line box, for the field and for the layers
 // painted over it: they must match glyph for glyph.
-export const mobileArea = "min-h-0 overscroll-contain !px-1.5 !py-1.5 !text-[1.0625rem] !leading-6 placeholder:overflow-hidden placeholder:text-ellipsis placeholder:whitespace-nowrap";
+export const compactArea = "min-h-0 overscroll-contain !px-1.5 !py-1.5 !text-[1.0625rem] sm:!text-[1rem] !leading-6 placeholder:overflow-hidden placeholder:text-ellipsis placeholder:whitespace-nowrap";
 
 // autosizeTextarea resizes a textarea to its content without momentarily
 // collapsing the layout around it: locking the parent's min-height during the

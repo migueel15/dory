@@ -1,4 +1,5 @@
 import { BookOpen, Check, Crosshair, DotsThreeVertical, GitDiff, PencilSimple } from "@phosphor-icons/react";
+import { useAnchor } from "../lib/anchor";
 import { planNodes } from "./plan-nodes";
 import { ImageOrigin } from "./refs";
 import { PlanDiff, planRevisionLabel } from "./plan-history";
@@ -14,7 +15,7 @@ import { syncLabel, useDocEditor, useFollowing } from "./doc-editor";
 import { useEffect, useRef, useState } from "react";
 import type { ThreadView } from "../api/types.gen";
 import { LaunchModal, TaskLaunch } from "../features/board/task-launch";
-import { Button, ErrorText, iconButton, Notice, prose, Select } from "./ui";
+import { Button, ErrorText, iconButton, Notice, popupRow, prose, Select } from "./ui";
 
 // Only the current plan can be edited or accepted. History is read-only.
 export function PlanDoc({ taskId, thread, imageThread = thread?.id, reader = false, onAccepted }: { taskId: string; thread?: ThreadView; imageThread?: string; reader?: boolean; onAccepted?: () => void }) {
@@ -24,7 +25,9 @@ export function PlanDoc({ taskId, thread, imageThread = thread?.id, reader = fal
   const [editing, setEditing] = useState(false);
   const [launch, setLaunch] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const menuPanel = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  useAnchor({ open: menuOpen, trigger: menuRef, panel: menuPanel, at: "bottom-left", gap: 4 });
   useEffect(() => {
     if (!menuOpen) return;
     const onDown = (e: MouseEvent) => {
@@ -175,7 +178,7 @@ export function PlanDoc({ taskId, thread, imageThread = thread?.id, reader = fal
                 <Icon icon={DotsThreeVertical} className="size-4" />
               </button>
               {menuOpen && (
-                <div className="absolute right-0 top-full z-30 mt-1 w-48 rounded-lg border border-slate-200 bg-white p-1 shadow-xl dark:border-border-strong dark:bg-surface">
+                <div ref={menuPanel} className="popup fixed z-30 w-52 p-1">
                   <button type="button" disabled={busy}
                     onClick={() => {
                       setMenuOpen(false);
@@ -184,14 +187,14 @@ export function PlanDoc({ taskId, thread, imageThread = thread?.id, reader = fal
                       setShowDiff(false);
                       setEditing(true);
                     }}
-                    className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-40 dark:text-text-secondary dark:hover:bg-raised">
+                    className={popupRow}>
                     <Icon icon={editing ? BookOpen : PencilSimple} className="size-4 shrink-0" />
                     {editing ? "Leer plan" : "Editar plan"}
                   </button>
                   {p.revision > 0 && canDiff && !editing && (
                     <button type="button"
                       onClick={() => { setMenuOpen(false); setShowDiff(v => !v); }}
-                      className="flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-raised">
+                      className={`${popupRow} justify-between`}>
                       <span className="flex items-center gap-2"><Icon icon={GitDiff} className="size-4 shrink-0" />{showDiff ? "Ver plan" : "Ver cambios"}</span>
                       {!historyLoading && historyData && historyData.from > 0 && (
                         <span className="flex items-center gap-1 tabular-nums">
@@ -204,7 +207,7 @@ export function PlanDoc({ taskId, thread, imageThread = thread?.id, reader = fal
                   {!reader && !showDiff && !editing && (
                     <button type="button"
                       onClick={() => { setMenuOpen(false); setFollow(!following); }}
-                      className="flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-raised">
+                      className={`${popupRow} justify-between`}>
                       <span className="flex items-center gap-2"><Icon icon={Crosshair} className="size-4 shrink-0" />Seguir al agente</span>
                       {following && <Icon icon={Check} className="size-3.5 text-accent-text" />}
                     </button>
@@ -212,7 +215,7 @@ export function PlanDoc({ taskId, thread, imageThread = thread?.id, reader = fal
                   {p.accepted_at && !editing && (
                     <button type="button" disabled={busy}
                       onClick={() => { setMenuOpen(false); unaccept.mutate(); }}
-                      className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs font-medium text-success-text hover:bg-slate-100 disabled:opacity-40 dark:hover:bg-raised">
+                      className={`${popupRow} text-success-text`}>
                       <Icon icon={Check} className="size-4 shrink-0" />
                       Aceptado · Volver a revisar
                     </button>

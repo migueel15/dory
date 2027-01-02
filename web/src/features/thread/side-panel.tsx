@@ -1,19 +1,25 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useShortcuts } from "../../components/shortcuts";
 import { formatChord } from "../composer/dictation-shortcut";
 import { ContextMenu } from "../../components/context-menu";
 import { ResizeHandle } from "../../components/resize-handle";
-import { ArrowsInSimple, ArrowsOutSimple, Browser, CaretLeft, CaretRight, ChatsCircle, ClipboardText, DeviceMobile, FileText, FolderOpen, GitDiff, Plus, SidebarSimple, TerminalWindow, X } from "@phosphor-icons/react";
+import { ArrowsInSimple, ArrowsOutSimple, Browser, CaretLeft, CaretRight, ChatsCircle, ClipboardText, DeviceMobile, FileText, FolderOpen, GitDiff, Plus, SidebarSimple, SquaresFour, TerminalWindow, X } from "@phosphor-icons/react";
 import { Icon } from "../../components/icon";
 import { useHasUnseen } from "../../lib/terminal/activity";
 import { useHasDirtyFiles } from "../../lib/files/buffers";
 import { events } from "../../lib/store";
 import { storage, storageKeys } from "../../lib/storage";
+import { useMobile } from "../../lib/use-mobile";
+import { useSettled } from "../../lib/use-settled";
 import { hasWindowClose } from "../../lib/window-close";
+import { PANEL_MOVE_MS, artifactOf, artifactTab, front, settle, swap, toggleExpanded, toggleOpen, upgrade, type PanelState, type TabKind, type TabMeta } from "./panel-state";
+import { PanelBar } from "./panel-bar";
+import { PanelSwitcher, type PanelTabs } from "./panel-switcher";
+
+export type { TabKind } from "./panel-state";
 
 // A thread's side panel holds tabs of objects related to the thread: its
 // changes and the plan of its task; new kinds join TAB_KINDS.
-export type TabKind = "reference" | "diff" | "plan" | "artifacts" | "files" | "device" | "browser" | "terminal" | "side";
 export const TAB_KINDS: Record<TabKind, { label: string; icon: ReactNode }> = {
   reference: { label: "Vista previa", icon: <Icon icon={FileText} className="size-4" /> },
   diff: { label: "Cambios", icon: <Icon icon={GitDiff} className="size-4" /> },
@@ -26,37 +32,33 @@ export const TAB_KINDS: Record<TabKind, { label: string; icon: ReactNode }> = {
   side: { label: "Chat lateral", icon: <Icon icon={ChatsCircle} className="size-4" /> },
 };
 
-// A tab is a kind ("diff", "plan") or, for the kinds that allow several,
-// "kind:<id>"; per-tab data (a custom name, the chosen device) lives in meta.
-export type TabMeta = { name?: string; serial?: string; floating?: boolean; terminal?: string; artifact?: string; full?: boolean; page?: number; visiblePages?: number[] };
-type State = { open: boolean; expanded?: boolean; tabs: string[]; active: string | null; meta: Record<string, TabMeta> };
-const empty: State = { open: false, expanded: false, tabs: [], active: null, meta: {} };
+const empty: PanelState = { open: false, expanded: false, tabs: [], active: null, meta: {} };
 export const kindOf = (key: string) => key.split(":")[0] as TabKind;
+// The kinds the user can open; a preview only opens from its reference.
+export const PANEL_KINDS = (Object.keys(TAB_KINDS) as TabKind[]).filter((k) => k !== "reference");
 const MULTIPLE: TabKind[] = ["device", "terminal"];
 // Kinds whose view stays mounted while another tab is in front: a terminal keeps its screen and files keep their buffers.
 const KEEP_MOUNTED: TabKind[] = ["terminal", "files", "reference"];
-const read = (key: string): State => {
-  try { const v = JSON.parse(storage.get(key) ?? "null"); return v && Array.isArray(v.tabs) ? { ...empty, ...v, tabs: v.tabs.filter((k: string) => kindOf(k) in TAB_KINDS) } : empty; } catch { return empty; }
+const read = (key: string): PanelState => {
+  try { const v = JSON.parse(storage.get(key) ?? "null"); return v && Array.isArray(v.tabs) ? settle(upgrade({ ...empty, ...v, tabs: v.tabs.filter((k: string) => kindOf(k) in TAB_KINDS) })) : empty; } catch { return empty; }
 };
 
 // showPanelTab opens the side panel of a thread on a tab from anywhere in the
-// interface, whether or not the thread is on screen.
-export function showPanelTab(threadId: string, kind: TabKind, meta?: TabMeta) {
+// interface, whether or not the thread is on screen. It keeps the full screen
+// the panel had unless expanded says otherwise.
+export function showPanelTab(threadId: string, tab: string, meta?: TabMeta, expanded?: boolean) {
   const key = storageKeys.threadPanel(threadId);
-  const s = read(key);
-  const next: State = { ...s, open: true, tabs: s.tabs.includes(kind) ? s.tabs : [...s.tabs, kind], active: kind, meta: meta ? { ...s.meta, [kind]: meta } : s.meta };
-  try { storage.set(key, JSON.stringify(next)); } catch { /* per-viewer only */ }
+  try { storage.set(key, JSON.stringify(front(read(key), tab, meta, expanded))); } catch { /* per-viewer only */ }
   events.panelChanged.emit(key);
 }
+
+// showArtifactTab does it with an artifact, each in a tab of its own.
+export const showArtifactTab = (threadId: string, id: string, meta?: TabMeta, expanded?: boolean) => showPanelTab(threadId, artifactTab(id), meta, expanded);
 
 // showSideTab opens a conversation of another thread (a side chat or a
 // subagent) as a tab of the panel of threadId; the same one reuses its tab.
 export function showSideTab(threadId: string, conversation: string) {
-  const key = storageKeys.threadPanel(threadId);
-  const s = read(key);
-  const tab = `side:${conversation}`;
-  try { storage.set(key, JSON.stringify({ ...s, open: true, tabs: s.tabs.includes(tab) ? s.tabs : [...s.tabs, tab], active: tab })); } catch { /* per-viewer only */ }
-  events.panelChanged.emit(key);
+  showPanelTab(threadId, `side:${conversation}`);
 }
 
 // activeSideTab is the conversation in front in the panel of a thread, if any.
@@ -75,19 +77,26 @@ export function useSidePanel(threadId: string) {
     return events.panelChanged.on((k) => { if (k === key) setS(read(key)); });
   }, [key]);
   // Updates apply to the latest state, so several in one event do not overwrite each other.
-  const update = (f: (s: State) => State) => setS((prev) => { const next = f(prev); try { storage.set(key, JSON.stringify(next)); } catch { /* per-viewer only */ } return next; });
+  const update = (f: (s: PanelState) => PanelState) => setS((prev) => { const next = settle(f(prev)); try { storage.set(key, JSON.stringify(next)); } catch { /* per-viewer only */ } return next; });
   return {
     ...s,
     expanded: !!(s.open && s.expanded),
-    toggle: () => update((s) => ({ ...s, open: !s.open, expanded: s.open ? false : s.expanded })),
+    // shown is the tab on screen: an artifact in full screen stays over the active one.
+    shown: s.full ?? s.active,
+    toggle: () => update(toggleOpen),
     setOpen: (open: boolean) => update((s) => (s.open === open ? s : { ...s, open, expanded: open ? s.expanded : false })),
-    toggleExpanded: () => update((s) => ({ ...s, expanded: s.open ? !s.expanded : false })),
+    toggleExpanded: () => update(toggleExpanded),
     // show opens the panel on a tab, adding it when the thread has none of that kind;
-    // kinds that allow several always get a new tab.
-    show: (kind: TabKind, meta?: TabMeta) => {
+    // kinds that allow several always get a new tab. An artifact in full screen stays
+    // in front of it unless the user asked for the tab (asked).
+    show: (kind: TabKind, meta?: TabMeta, asked = false) => {
       const tab = MULTIPLE.includes(kind) ? `${kind}:${Math.random().toString(36).slice(2, 8)}` : kind;
-      update((s) => ({ ...s, open: true, tabs: s.tabs.includes(tab) ? s.tabs : [...s.tabs, tab], active: tab, meta: meta ? { ...s.meta, [tab]: meta } : s.meta }));
+      update((s) => asked ? front(s, tab, meta) : ({ ...s, open: true, tabs: s.tabs.includes(tab) ? s.tabs : [...s.tabs, tab], active: tab, meta: meta ? { ...s.meta, [tab]: meta } : s.meta }));
     },
+    // showArtifact is show for the tab of an artifact the agent opens.
+    showArtifact: (id: string) => update((s) => ({ ...s, open: true, tabs: s.tabs.includes(artifactTab(id)) ? s.tabs : [...s.tabs, artifactTab(id)], active: artifactTab(id) })),
+    swap: (from: string, to: string) => update((s) => swap(s, from, to)),
+    bring: (tab: string) => update((s) => front(s, tab)),
     focus: (tab: string) => update((s) => ({ ...s, active: tab, open: true })),
     reorder: (from: string, to: string) => update((s) => {
       if (from === to) return s;
@@ -111,19 +120,25 @@ export function useSidePanel(threadId: string) {
 }
 export type SidePanelState = ReturnType<typeof useSidePanel>;
 
+// On phones it mirrors the floating menu button; as the panel covers the thread, it closes with an X.
 export function SidePanelToggle({ panel }: { panel: SidePanelState }) {
+  const mobile = useMobile();
   const getShortcut = useShortcuts();
+  const expanded = panel.expanded;
+  // Below lg the panel already covers the thread, so only an artifact has something to gain.
+  const artifact = !!artifactOf(panel.shown);
   return (
     <div className="flex items-center gap-1">
       {panel.open && (
-        <button type="button" onClick={panel.toggleExpanded} title={panel.expanded ? "Salir de pantalla completa" : "Pantalla completa"} aria-label={panel.expanded ? "Salir de pantalla completa" : "Pantalla completa"} aria-pressed={panel.expanded}
-          className={`hidden lg:grid size-8 place-items-center rounded-md text-slate-600 transition-[background-color,transform] duration-150 hover:bg-slate-100 active:scale-95 dark:text-text-secondary dark:hover:bg-raised ${panel.expanded ? "bg-slate-100 dark:bg-raised" : ""}`}>
-          <Icon icon={panel.expanded ? ArrowsInSimple : ArrowsOutSimple} className="size-4" />
+        <button type="button" onClick={panel.toggleExpanded} title={expanded ? "Salir de pantalla completa" : "Pantalla completa"} aria-label={expanded ? "Salir de pantalla completa" : "Pantalla completa"} aria-pressed={expanded}
+          className={`${artifact ? "grid max-sm:size-11" : "hidden lg:grid"} size-8 place-items-center rounded-md text-slate-600 transition-[background-color,transform] duration-150 hover:bg-slate-100 active:scale-95 dark:text-text-secondary dark:hover:bg-raised ${expanded ? "bg-slate-100 dark:bg-raised" : ""}`}>
+          <Icon icon={expanded ? ArrowsInSimple : ArrowsOutSimple} className="size-4" />
         </button>
       )}
       <button type="button" onClick={panel.toggle} title={`${panel.open ? "Cerrar el panel lateral" : "Abrir el panel lateral"} (${formatChord(getShortcut("thread-panel"))})`} aria-label="Panel lateral" aria-pressed={panel.open}
-        className={`grid size-8 place-items-center rounded-md text-slate-600 transition-[background-color,transform] duration-150 hover:bg-slate-100 active:scale-95 dark:text-text-secondary dark:hover:bg-raised ${panel.open ? "bg-slate-100 dark:bg-raised" : ""}`}>
-        <Icon icon={SidebarSimple} className="size-4 -scale-x-100" />
+        className={mobile ? "popup grid size-12 place-items-center rounded-full text-slate-700 active:bg-slate-100 dark:text-text dark:active:bg-raised"
+          : `grid size-8 place-items-center rounded-md text-slate-600 transition-[background-color,transform] duration-150 hover:bg-slate-100 active:scale-95 dark:text-text-secondary dark:hover:bg-raised ${panel.open ? "bg-slate-100 dark:bg-raised" : ""}`}>
+        {mobile ? <Icon icon={panel.open ? X : SquaresFour} className="size-5" /> : <Icon icon={SidebarSimple} className="size-4 -scale-x-100" />}
       </button>
     </div>
   );
@@ -133,16 +148,27 @@ export function SidePanelToggle({ panel }: { panel: SidePanelState }) {
 // can be created.
 // Below lg it covers the thread instead; progress, while a swipe moves it, is
 // how far it is open (0 to 1).
-export function SidePanel({ panel, threadId, render, available, onRename, onCloseTab, onPick, tabLabel, hints, progress = null }: { panel: SidePanelState; threadId: string; render: (tab: string) => ReactNode; available: TabKind[]; onRename?: (tab: string, name: string) => boolean; onCloseTab?: (tab: string) => void;
-  // onPick takes over opening a kind that needs more than a tab.
-  onPick?: (kind: TabKind) => boolean; tabLabel?: (tab: string) => ReactNode; hints?: Partial<Record<TabKind, string>>; progress?: number | null }) {
+export function SidePanel({ panel, threadId, render, available, onRename, onCloseTab, onPick, tabLabel, tabIcon, hints, progress = null }: PanelTabs & { panel: SidePanelState; threadId: string; render: (tab: string) => ReactNode; onRename?: (tab: string, name: string) => boolean; progress?: number | null }) {
   const aside = useRef<HTMLElement>(null);
+  const mobile = useMobile();
+  const [start, setStart] = useState<HTMLElement | null>(null);
+  const [end, setEnd] = useState<HTMLElement | null>(null);
+  // An artifact in full screen leaves everything in one row, as on phones.
+  const single = mobile || !!panel.full;
+  const bar = useMemo(() => (single ? { start, end } : null), [single, start, end]);
+  // Full screen grows over the chat, which keeps its place under it, and the
+  // content keeps the whole width until the panel is back in its own.
+  const grown = useSettled(panel.expanded, PANEL_MOVE_MS);
+  const over = panel.expanded || grown;
+  const moving = panel.expanded !== grown;
+  // What the keyboard left in the panel does not follow it to full screen.
+  useLayoutEffect(() => { if (panel.full && aside.current) aside.current.style.marginBottom = ""; }, [panel.full]);
   // The content mounts on first open and then stays, so closing slides it out.
   const [opened, setOpened] = useState(panel.open);
   useEffect(() => { if (panel.open || progress !== null) setOpened(true); }, [panel.open, progress]);
   const shown = panel.open || progress !== null;
-  // The threads view caps its list width under an open panel by reading this
-  // mark on its container instead of a :has() selector.
+  // The layout caps the width of the thread list under an open panel by
+  // reading this mark on its container instead of a :has() selector.
   useEffect(() => {
     const group = aside.current?.closest(".group\\/threads");
     if (!group) return;
@@ -181,7 +207,7 @@ export function SidePanel({ panel, threadId, render, available, onRename, onClos
   }, [preferredWidth]);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   // Every kind is listed; the ones this thread cannot open (no changes, no task) show dimmed.
-  const kinds = (Object.keys(TAB_KINDS) as TabKind[]).filter((k) => k !== "reference");
+  const kinds = PANEL_KINDS;
   const pick = (kind: TabKind) => { setMenu(null); if (!onPick?.(kind)) panel.show(kind); };
   const [renaming, setRenaming] = useState<string | null>(null);
   const [drag, setDrag] = useState<{ tab: string; fromIndex: number; overIndex: number; offset: number; shift: number } | null>(null);
@@ -206,6 +232,8 @@ export function SidePanel({ panel, threadId, render, available, onRename, onClos
     return () => observer.disconnect();
   }, [panel.tabs.length, width, shown]);
   const hasTabsScroll = tabsScroll.left || tabsScroll.right;
+  // A name that arrives later makes its tab wider and can push the active one out of view.
+  const names = panel.tabs.map((k) => tabLabel?.(k)).filter((n) => typeof n === "string").join("\n");
   useLayoutEffect(() => {
     const scrollActiveIntoView = () => {
       const el = tabsRef.current;
@@ -221,8 +249,11 @@ export function SidePanel({ panel, threadId, render, available, onRename, onClos
     };
     scrollActiveIntoView();
     const raf = window.requestAnimationFrame(scrollActiveIntoView);
-    return () => window.cancelAnimationFrame(raf);
-  }, [panel.active, panel.tabs.length, hasTabsScroll]);
+    // Back from full screen the row shrinks with the panel.
+    const observer = moving && tabsRef.current ? new ResizeObserver(scrollActiveIntoView) : null;
+    if (tabsRef.current) observer?.observe(tabsRef.current);
+    return () => { window.cancelAnimationFrame(raf); observer?.disconnect(); };
+  }, [panel.active, panel.tabs.length, hasTabsScroll, names, moving]);
   const scrollTabs = (dir: -1 | 1) => {
     tabsRef.current?.scrollBy({ left: dir * 160, behavior: "smooth" });
   };
@@ -314,18 +345,25 @@ export function SidePanel({ panel, threadId, render, available, onRename, onClos
     // As on main: always mounted, its width slides between 0 and a fixed
     // pixel width while the content stays pinned right at full width, so it
     // enters from the right edge and the chat slides aside.
-    <aside ref={aside} aria-label="Panel lateral" aria-hidden={!shown} inert={!shown} data-side-panel-open={shown ? "" : undefined}
-      className={`flex min-h-0 overflow-hidden max-lg:absolute max-lg:inset-0 max-lg:z-40 max-lg:bg-slate-50 max-lg:dark:bg-canvas max-lg:translate-x-[var(--mobile-x)] ${progress !== null ? "max-lg:!transition-none" : "max-lg:transition-transform max-lg:duration-[260ms] max-lg:ease-[cubic-bezier(0.22,1,0.36,1)]"} lg:-mt-4 lg:-mb-4 lg:shrink-0 lg:transition-[width] lg:duration-[260ms] lg:ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${panel.open ? (panel.expanded ? "lg:w-full" : "lg:w-[var(--panel-w)]") : "lg:w-0"}`}
-      style={{ "--panel-w": `${width}px`, "--mobile-x": mobileX } as CSSProperties}>
-      <div className={`ml-auto flex min-h-0 w-full shrink-0 [contain:layout_paint] ${panel.expanded ? "lg:w-full" : "lg:w-[var(--panel-w)]"}`}>
-      {!panel.expanded && <div className="hidden lg:contents"><ResizeHandle panel={aside} width={width} onResize={resizePanel} min={panelMin} rest={320} max={panelMax ?? undefined} /></div>}
-      <div className={`flex min-h-0 min-w-0 flex-1 flex-col ${panel.expanded ? "" : "lg:border-l lg:border-slate-200 lg:dark:border-border"}`}>
-      <div role="tablist" className={`flex h-[2.5625rem] shrink-0 items-center gap-1 border-b border-slate-200 px-2 pb-2 dark:border-border lg:mt-2 ${hasWindowClose ? "pr-28 sm:pr-32 lg:pr-[10.25rem]" : "pr-10 sm:pr-14 lg:pr-[5.75rem]"}`}>
+    <>
+    {over && panel.open && <div aria-hidden="true" className="hidden shrink-0 lg:block" style={{ width }} />}
+    <aside ref={aside} data-keyboard={panel.full ? undefined : "panel"} aria-label="Panel lateral" aria-hidden={!shown} inert={!shown} data-side-panel-open={shown ? "" : undefined}
+      className={`flex min-h-0 overflow-hidden max-lg:absolute max-lg:inset-0 sm:max-lg:-inset-y-4 max-sm:[--panel-below:var(--tabbar-base)] max-sm:top-[calc(-0.75rem_-_var(--safe-top))] ${artifactOf(panel.shown) ? "" : "max-sm:px-2"} max-sm:pt-[calc(0.5rem_+_var(--safe-top))] max-lg:z-40 max-lg:bg-slate-50 max-lg:dark:bg-canvas max-lg:translate-x-[var(--mobile-x)] ${progress !== null ? "max-lg:!transition-none" : "max-lg:transition-transform max-lg:duration-[260ms] max-lg:ease-[cubic-bezier(0.22,1,0.36,1)]"} ${panel.full ? `panel-cover ${moving ? "panel-covering" : ""}` : `max-sm:[--dock-below:calc(var(--tabbar-base)_+_0.5rem)] ${moving ? "panel-uncovering" : ""}`} ${over ? "lg:absolute lg:inset-y-0 lg:right-0 lg:z-20 lg:bg-slate-50 lg:dark:bg-canvas" : "lg:shrink-0"} lg:-mt-4 lg:-mb-4 lg:transition-[width] lg:duration-[260ms] lg:ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${panel.open ? (panel.expanded ? "lg:w-full" : "lg:w-[var(--panel-w)]") : "lg:w-0"}`}
+      style={{ "--panel-w": `${width}px`, "--full-w": `${parentWidth}px`, "--mobile-x": mobileX } as CSSProperties}>
+      <div data-contained className={`ml-auto flex min-h-0 w-full shrink-0 [contain:layout_paint] ${!over ? "lg:w-[var(--panel-w)]" : panel.open ? "lg:w-full" : "lg:w-[var(--full-w)]"}`}>
+      {!over && <div className="hidden lg:contents"><ResizeHandle panel={aside} width={width} onResize={resizePanel} min={panelMin} rest={320} max={panelMax ?? undefined} /></div>}
+      <div className={`flex min-h-0 min-w-0 flex-1 flex-col ${panel.expanded && !moving ? "" : "lg:border-l lg:border-slate-200 lg:dark:border-border"}`}>
+      <div role="tablist" className={`${artifactOf(panel.shown) ? "max-sm:mx-2" : ""} flex h-[2.5625rem] shrink-0 items-center gap-1 border-b border-slate-200 px-2 pb-2 max-sm:h-[3.5625rem] max-sm:pl-0 dark:border-border sm:mt-2 ${panel.expanded ? "lg:pl-3" : ""} ${hasWindowClose ? "pr-28 sm:pr-32 lg:pr-[10.25rem]" : mobile && artifactOf(panel.shown) ? "pr-[6.25rem]" : `pr-14 lg:pr-[5.75rem] ${artifactOf(panel.shown) ? "sm:pr-[5.75rem]" : ""}`}`}>
+        {/* On phones and in full screen the tabs fold into one button. */}
+        {single && <div ref={setStart} className="flex shrink-0 items-center empty:hidden" />}
+        {(single ? panel.tabs.length > 0 : panel.expanded) && <div className={single ? "flex min-w-0" : "hidden min-w-0 lg:flex"}><PanelSwitcher panel={panel} threadId={threadId} available={available} onPick={onPick} onCloseTab={onCloseTab} tabLabel={tabLabel} tabIcon={tabIcon} hints={hints} /></div>}
+        {single && <div ref={setEnd} className="ml-auto flex shrink-0 items-center empty:hidden sm:gap-1" />}
         {/* Many tabs scroll sideways instead of squeezing each other or pushing + out. */}
-        {panel.tabs.length > 0 && (
-        <div ref={tabsRef} onScroll={syncTabsScroll} className="relative flex min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        {!single && panel.tabs.length > 0 && (
+        <div ref={tabsRef} onScroll={syncTabsScroll} className={`relative flex min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${panel.expanded ? "lg:hidden" : ""}`}>
         {panel.tabs.map((k, index) => {
           const isDragged = drag?.tab === k;
+          const label = tabLabel?.(k) ?? panel.label(k);
           let tx = 0;
           if (drag) {
             if (isDragged) tx = drag.offset;
@@ -341,24 +379,24 @@ export function SidePanel({ panel, threadId, render, available, onRename, onClos
             style={drag ? { transform: `translateX(${tx}px)` } : undefined}
             className={`group flex shrink-0 select-none items-center rounded-md text-sm ${isDragged ? "relative z-10 cursor-grabbing" : drag ? "transition-transform duration-[180ms] ease-[cubic-bezier(0.22,1,0.36,1)]" : ""} ${panel.active === k ? "bg-slate-100 font-medium dark:bg-raised" : "text-slate-500 hover:bg-slate-50 dark:text-muted dark:hover:bg-raised/60"}`}>
             {renaming === k ? (
-              <input autoFocus defaultValue={panel.label(k)} aria-label="Nombre de la pestaña" className="mx-1 w-28 rounded bg-white px-1.5 py-0.5 text-sm outline-none ring-1 ring-slate-300 dark:bg-surface dark:ring-border-strong"
+              <input autoFocus defaultValue={typeof label === "string" ? label : panel.label(k)} aria-label="Nombre de la pestaña" className="mx-1 w-28 rounded bg-white px-1.5 py-0.5 text-sm outline-none ring-1 ring-slate-300 dark:bg-surface dark:ring-border-strong"
                 onBlur={(e) => { const name = e.target.value.trim(); if (name && !onRename?.(k, name)) panel.setMeta(k, { name }); setRenaming(null); }}
                 onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") setRenaming(null); }} />
             ) : (
-              <button type="button" role="tab" aria-selected={panel.active === k} onClick={() => panel.focus(k)} onDoubleClick={() => MULTIPLE.includes(kindOf(k)) && setRenaming(k)} className="flex min-w-0 items-center gap-1.5 py-1 pl-2.5 pr-1">{TAB_KINDS[kindOf(k)].icon}<span className="max-w-[12rem] truncate">{tabLabel?.(k) ?? panel.label(k)}</span>{kindOf(k) === "terminal" && <Unseen threadId={threadId} tab={k} />}{kindOf(k) === "files" && <DirtyFilesDot threadId={threadId} />}</button>
+              <button type="button" role="tab" aria-selected={panel.active === k} onClick={() => panel.focus(k)} onDoubleClick={() => (MULTIPLE.includes(kindOf(k)) || artifactOf(k)) && setRenaming(k)} className="flex min-w-0 items-center gap-1.5 py-1 pl-2.5 pr-1">{tabIcon?.(k) ?? TAB_KINDS[kindOf(k)].icon}<span className="max-w-[12rem] truncate">{label}</span>{kindOf(k) === "terminal" && <Unseen threadId={threadId} tab={k} />}{kindOf(k) === "files" && <DirtyFilesDot threadId={threadId} />}</button>
             )}
-            <button type="button" data-close-tab onClick={() => { onCloseTab?.(k); panel.close(k); }} aria-label={`Cerrar ${panel.label(k)}`} className="mr-1 grid size-5 place-items-center opacity-60 hover:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-60 [@media(hover:hover)]:group-focus-within:opacity-60 [@media(hover:hover)]:hover:opacity-100"><Icon icon={X} className="size-3" /></button>
+            <button type="button" data-close-tab onClick={() => { onCloseTab?.(k); panel.close(k); }} aria-label={`Cerrar ${typeof label === "string" ? label : panel.label(k)}`} className="mr-1 grid size-5 place-items-center opacity-60 hover:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-60 [@media(hover:hover)]:group-focus-within:opacity-60 [@media(hover:hover)]:hover:opacity-100"><Icon icon={X} className="size-3 max-sm:size-3.5" /></button>
           </div>
           );
         })}
         </div>
         )}
-        <button type="button" aria-label="Abrir una pestaña" title="Abrir una pestaña" aria-haspopup="menu" aria-expanded={!!menu}
+        {!single && <button type="button" aria-label="Abrir una pestaña" title="Abrir una pestaña" aria-haspopup="menu" aria-expanded={!!menu}
           onPointerDown={(e) => { if (menu) e.stopPropagation(); }}
           onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenu(menu ? null : { x: r.left, y: r.bottom + 4 }); }}
-          className="grid size-7 shrink-0 place-items-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-muted dark:hover:bg-raised dark:hover:text-white"><Icon icon={Plus} className="size-4" /></button>
-        {(tabsScroll.left || tabsScroll.right) && (
-          <div className="flex shrink-0 items-center">
+          className={`grid size-7 shrink-0 place-items-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-muted dark:hover:bg-raised dark:hover:text-white ${panel.expanded ? "lg:hidden" : ""}`}><Icon icon={Plus} className="size-4" /></button>}
+        {!single && (tabsScroll.left || tabsScroll.right) && (
+          <div className={`flex shrink-0 items-center ${panel.expanded ? "lg:hidden" : ""}`}>
             <button type="button" disabled={!tabsScroll.left} onClick={() => scrollTabs(-1)} aria-label="Desplazar pestañas a la izquierda" title="Desplazar pestañas a la izquierda"
               className="grid size-7 place-items-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-900 disabled:pointer-events-none disabled:opacity-30 dark:text-muted dark:hover:bg-raised dark:hover:text-white"><Icon icon={CaretLeft} className="size-3.5" /></button>
             <button type="button" disabled={!tabsScroll.right} onClick={() => scrollTabs(1)} aria-label="Desplazar pestañas a la derecha" title="Desplazar pestañas a la derecha"
@@ -366,11 +404,12 @@ export function SidePanel({ panel, threadId, render, available, onRename, onClos
           </div>
         )}
       </div>
+      <PanelBar.Provider value={bar}>
       <div ref={content} tabIndex={-1} onPointerEnter={focusView} className="min-h-0 flex-1 overflow-auto outline-none">
         {!opened ? null : panel.tabs.filter((k) => KEEP_MOUNTED.includes(kindOf(k))).map((k) => (
-          <div key={k} data-view-active={panel.active === k || undefined} className={panel.active === k ? "h-full" : "hidden"}>{render(k)}</div>
+          <div key={k} data-view-active={panel.shown === k || undefined} className={panel.shown === k ? "h-full" : "hidden"}>{render(k)}</div>
         ))}
-        {!opened ? null : panel.active && KEEP_MOUNTED.includes(kindOf(panel.active)) ? null : panel.active ? <div data-view-active className="h-full">{render(panel.active)}</div> : (
+        {!opened ? null : panel.shown && KEEP_MOUNTED.includes(kindOf(panel.shown)) ? null : panel.shown ? <div data-view-active className="h-full">{render(panel.shown)}</div> : (
           <div className="grid h-full place-items-center p-6">
             <div className="w-56">
               <p className="mb-2 text-center text-sm font-medium">Abrir una pestaña</p>
@@ -379,26 +418,28 @@ export function SidePanel({ panel, threadId, render, available, onRename, onClos
           </div>
         )}
       </div>
+      </PanelBar.Provider>
       </div>
       </div>
       {menu && <ContextMenu x={menu.x} y={menu.y} label="Abrir una pestaña" onClose={() => setMenu(null)}
         actions={kinds.map((k) => ({ label: TAB_KINDS[k].label, content: <KindRow kind={k} enabled={available.includes(k)} hint={hints?.[k]} onPick={() => pick(k)} menu /> }))} />}
     </aside>
+    </>
   );
 }
 
 // Unseen is the dot of a tab whose terminal printed something nobody looked at.
-function Unseen({ threadId, tab }: { threadId: string; tab: string }) {
-  return useHasUnseen(threadId, tab) ? <span aria-label="Salida nueva" className="size-1.5 rounded-full bg-accent" /> : null;
+export function Unseen({ threadId, tab }: { threadId: string; tab: string }) {
+  return useHasUnseen(threadId, tab) ? <span aria-label="Salida nueva" className="size-1.5 rounded-full bg-accent-mark" /> : null;
 }
 
 // DirtyFilesDot is the dot of the Files tab when at least one buffer has unsaved edits.
-function DirtyFilesDot({ threadId }: { threadId: string }) {
+export function DirtyFilesDot({ threadId }: { threadId: string }) {
   return useHasDirtyFiles(threadId) ? <span aria-label="Cambios sin guardar" className="size-1.5 rounded-full bg-warning" /> : null;
 }
 
 // KindRow is one thing the panel can open: its icon and name, dimmed when this thread cannot open it.
-function KindRow({ kind, enabled, hint, onPick, menu = false }: { kind: TabKind; enabled: boolean; hint?: string; onPick: () => void; menu?: boolean }) {
+export function KindRow({ kind, enabled, hint, onPick, menu = false }: { kind: TabKind; enabled: boolean; hint?: string; onPick: () => void; menu?: boolean }) {
   return (
     <button type="button" role={menu ? "menuitem" : undefined} disabled={!enabled} title={enabled ? undefined : hint} onClick={onPick}
       className="flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm hover:bg-slate-100 focus:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent dark:hover:bg-raised dark:focus:bg-raised dark:disabled:hover:bg-transparent">

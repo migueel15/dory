@@ -245,7 +245,7 @@ function Answer({ m }: { m: Message }) {
 function Dots() {
   return (
     <span className="mt-1 inline-flex gap-1" aria-label="Escribiendo">
-      {[0, 150, 300].map((d) => <span key={d} className="size-1.5 animate-bounce rounded-full bg-slate-400" style={{ animationDelay: `${d}ms` }} />)}
+      {[0, 150, 300].map((d) => <span key={d} className="size-1.5 animate-bounce rounded-full bg-slate-400 dark:bg-muted" style={{ animationDelay: `${d}ms` }} />)}
     </span>
   );
 }

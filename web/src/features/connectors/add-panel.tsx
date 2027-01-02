@@ -32,7 +32,7 @@ export function AddDialog({ onAdd, onClose }: { onAdd: (r: AddRequest) => void; 
   };
   return (
     <Modal title="Añadir conector MCP" onClose={onClose}>
-      <div className={`space-y-3 rounded-lg transition-shadow ${over ? "ring-2 ring-accent" : ""}`}
+      <div className={`space-y-3 rounded-lg transition-shadow ${over ? "ring-2 ring-accent-mark" : ""}`}
         onDragOver={e => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); setOver(true); } }}
         onDragLeave={() => setOver(false)}
         onDrop={e => {
@@ -63,7 +63,7 @@ export function AddDialog({ onAdd, onClose }: { onAdd: (r: AddRequest) => void; 
 
 const Entry = ({ icon, title, onClick }: { icon: IconComponent; title: string; onClick: () => void }) => (
   <button type="button" onClick={onClick}
-    className="flex min-h-9 items-center justify-center gap-1.5 rounded-lg border border-slate-200/80 px-2 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-accent dark:border-border dark:text-text-secondary dark:hover:bg-raised dark:hover:text-text">
+    className="flex min-h-9 items-center justify-center gap-1.5 rounded-lg border border-slate-200/80 px-2 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-accent-mark dark:border-border dark:text-text-secondary dark:hover:bg-raised dark:hover:text-text">
     <Icon icon={icon} className="size-3.5 shrink-0" />
     <span>{title}</span>
   </button>

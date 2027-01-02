@@ -3,7 +3,8 @@ import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import { api } from "../../api/client";
 import { ErrorText } from "../../components/ui";
-import { terminalTheme } from "../../lib/terminal/theme";
+import { events } from "../../lib/store";
+import { terminalFont, terminalTheme } from "../../lib/terminal/theme";
 
 // Only the provider's login process is attached. Replay its output when
 // returning to the provider, then append the changes in each snapshot.
@@ -14,7 +15,7 @@ export default function ProviderLogin({ node, id, output }: { node: string; id: 
   const previous = useRef("");
   const [error, setError] = useState<unknown>();
   useEffect(() => {
-    const term = new Terminal({ cols: 80, rows: 24, fontSize: 12, theme: terminalTheme(), scrollback: 100 });
+    const term = new Terminal({ cols: 80, rows: 24, fontSize: 12, fontFamily: terminalFont(), theme: terminalTheme(), scrollback: 100 });
     terminal.current = term;
     previous.current = "";
     term.open(host.current!);
@@ -24,7 +25,8 @@ export default function ProviderLogin({ node, id, output }: { node: string; id: 
     };
     term.onData(send.current);
     term.focus();
-    return () => { term.dispose(); terminal.current = null; };
+    const offFonts = events.fontsChanged.on(() => { term.options.fontFamily = terminalFont(); });
+    return () => { offFonts(); term.dispose(); terminal.current = null; };
   }, [node, id]);
   useEffect(() => {
     const term = terminal.current;

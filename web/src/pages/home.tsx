@@ -1,4 +1,6 @@
-import { ArrowUp,At,CaretDown,ChatCircle,ClipboardText,Code,Desktop,FolderOpen,FolderPlus,GitBranch,GitFork,Lightning,X } from "@phosphor-icons/react";
+import type { BoxDraft,TargetBox } from "../features/artifacts/artifact-target";
+import { linkArtifacts } from "../features/artifacts/link-artifacts";
+import { ArrowUp,At,CaretDown,ChatCircle,ClipboardText,Code,Desktop,FolderOpen,GitBranch,GitFork,Lightning,X } from "@phosphor-icons/react";
 import { Icon } from "../components/icon";
 import { useMutation,useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
@@ -11,11 +13,13 @@ import { useProjectWorktrees } from "../api/queries/threads";
 import { assignThreadToGroup,groupColor,GroupIcon,useThreadGroups } from "../features/thread/named-groups";
 import { useCommand,useShortcuts } from "../components/shortcuts";
 import { ErrorText,iconButton } from "../components/ui";
-import { autosizeTextarea,composerArea,composerFrame,mobileArea } from "../features/composer/composer-styles";
+import { autosizeTextarea,composerArea,composerFrame,compactArea } from "../features/composer/composer-styles";
 import { ComposerMenuItem,ComposerMenuSection } from "../features/composer/composer-menu";
+import { ZoneCommentBox, startOf } from "../components/zone-comment";
+import { useFirstArtifactComment,useFirstComments,type FirstComment } from "../features/artifacts/artifact-actions";
+import { ArtifactComposer,artifactPlaceholder } from "../features/artifacts/artifact-composer";
 import { MobileComposer,mobileSendButton } from "../features/composer/mobile-composer";
 import { useComposerFiles } from "../features/composer/composer-files";
-import { uploadPdfArtifact } from "../features/artifacts/pdf-utils";
 import { DictationRecovery } from "../features/composer/dictation-recovery";
 import { splitMessage } from "../features/composer/dictation-records";
 import { formatChord } from "../features/composer/dictation-shortcut";
@@ -25,18 +29,17 @@ import { launchModels,useLaunchBranch,useLaunchForm } from "../features/composer
 import { useLocalDictation,type DictationOptions } from "../features/composer/local-dictation";
 import { paintTokens, threadLabel, threadText } from "../features/composer/composer-tokens";
 import { caretOffsetAtPoint } from "../features/composer/caret-at-point";
-import { outgoing, tokenKey, tokenRanges, type Tokens } from "../features/composer/token-text";
+import { mentionedArtifacts, outgoing, tokenKey, tokenRanges, type Tokens } from "../features/composer/token-text";
 import { useProjectRefs } from "../features/github/project-refs";
 import { useTokenCaret } from "../features/composer/use-token-caret";
 import { Chip,ModelPicker } from "../features/composer/model-picker";
 import { useSuggest } from "../features/composer/suggest";
 import { planMessage } from "../lib/auto-message";
-import { clearNewThreadDraft,getNewThreadDraft,onNewThreadDraftCleared,saveNewThreadDraft } from "../lib/thread-drafts";
-import { ProjectIcon } from "../components/project-icon";
+import { events,useEmitter } from "../lib/store";
+import { clearNewThreadDraft,getNewThreadDraft,joinDraft,onNewThreadDraftCleared,saveNewThreadDraft } from "../lib/thread-drafts";
+import { ProjectChip } from "../features/composer/project-chip";
 import { storage,storageKeys } from "../lib/storage";
-import { useProject } from "../project";
-import { NewProject } from "./projects";
-import { createPortal } from "react-dom";
+import { useProject,useProjectList } from "../project";
 import { type ThreadMode } from "../thread-mode";
 import { useMobile } from "../lib/use-mobile";
 
@@ -47,9 +50,7 @@ import { useMobile } from "../lib/use-mobile";
 // toggle on, the chat defines a task instead.
 // artifact turns the box into the one that starts a thread on an artifact: in
 // its project, without the title or the draft of the home screen.
-export type ArtifactThread = { project: string; message: (text: string) => string; link: (threadId: string) => Promise<void> };
-
-const createProjectOption = "action:create-project";
+export type ArtifactThread = { project: string; draft?: BoxDraft; target: (box: TargetBox) => React.ReactNode; message: (text: string) => string; link: (threadId: string) => Promise<void> };
 
 export function NewThread({ onCreated, centered = false, artifact, initialGroup, initialProject, onClearGroup }: {
   onCreated: (threadId: string) => void;
@@ -64,9 +65,7 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
   const getShortcut = useShortcuts();
   const initialDraft = useRef(artifact ? undefined : getNewThreadDraft()).current;
   const [project, setProject] = useState(() => (artifact ? artifact.project : initialProject !== undefined ? initialProject : initialDraft ? initialDraft.project : current));
-  const [creatingProject, setCreatingProject] = useState(false);
-  const [createdProject, setCreatedProject] = useState<{ id: string; name: string }>();
-  const [text, setText] = useState(() => initialDraft?.text ?? "");
+  const [text, setText] = useState(() => artifact?.draft?.text ?? initialDraft?.text ?? "");
   const [plan, setPlan] = useState(() => initialDraft?.plan ?? false);
   // The last chosen mode is remembered per browser. An artifact thread is
   // always a coding session.
@@ -87,13 +86,24 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
     qc.invalidateQueries({ queryKey: qk.threadGroups() });
   };
   const mobile = useMobile();
+  // Phones and full screen artifacts have the one-line box.
+  const line = mobile || !!artifact;
+  const LineComposer = artifact ? ArtifactComposer : MobileComposer;
   // Files wait in the box until the thread exists: then they are uploaded to
   // it and go out with the first message.
   const attach = useComposerFiles(undefined, { initialFiles: initialDraft?.files, round: chat });
   const files = attach.files;
+  const [comments, setComments] = useFirstComments();
+  const [editing, setEditing] = useState<{ comment: FirstComment; anchor: DOMRect } | null>(null);
   const rawFiles = useMemo(() => files.flatMap((f) => (f.file ? [f.file] : [])), [files]);
   const box = useRef<HTMLTextAreaElement>(null);
   useCommand("plan", () => { if (!box.current?.getClientRects().length) return false; setPlan((value) => !value); });
+  // What the command palette sends goes after what was already written.
+  useEmitter(events.newThreadText, (more) => {
+    if (artifact) return;
+    setText((now) => joinDraft(now, more));
+    requestAnimationFrame(() => box.current?.focus());
+  });
   const outboundRef = useRef<DictationOptions["outbound"]>(undefined);
   const deliveredRef = useRef<DictationOptions["onSent"]>(undefined);
   const dictation = useLocalDictation(text, setText, box, {
@@ -106,6 +116,7 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
   });
   const showingDictation = !!dictation.preview;
   const projects = useProjects();
+  const projectList = useProjectList();
   const form = useLaunchForm({
     section: chat ? "chat" : "home",
     mode: threadModeChoice,
@@ -123,7 +134,7 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
   // workspace is where the first message starts the thread: the checkout,
   // switched to branch, or a new worktree with its own branch made from it.
   const workspace = !project || !branchList.data?.branches.length ? {} : mode === "existing" ? (chosen ? { worktree_path: chosen.path } : {}) : !branch ? {} : worktree ? { worktree: true, base_branch: branch } : { branch, worktree: false };
-  const [tokens, setTokens] = useState<Tokens>(() => initialDraft?.tokens ?? {});
+  const [tokens, setTokens] = useState<Tokens>(() => artifact?.draft?.tokens ?? initialDraft?.tokens ?? {});
   // The live text of a dictation is not part of the draft: it is added when it ends.
   const draftText = text;
   const draftRef = useRef({
@@ -227,12 +238,16 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
     if (keepsDraft) clearNewThreadDraft();
     setText("");
     attach.clear();
+    setComments([]);
     onCreated(threadId);
   };
+  const linkMentions = (threadId: string, mentions: string[]) => {
+    if (mentions.length) void linkArtifacts(threadId, mentions).then(() => qc.invalidateQueries({ queryKey: qk.artifacts() }));
+  };
   const start = useMutation({
-    mutationFn: async ({ draft, skipSync }: { draft: string; skipSync?: boolean }) => {
+    mutationFn: async ({ draft, skipSync, notes = comments }: { draft: string; skipSync?: boolean; notes?: FirstComment[]; mentions?: string[] }) => {
       form.remember();
-      const body = draft.trim();
+      const body = [...notes.map((note) => note.message(note.reply)), draft.trim()].filter(Boolean).join("\n\n");
       const title = body ? undefined : files.length > 1 ? `${files.length} adjuntos` : files[0]?.name;
       let thread: Parameters<typeof api.createThread>[0] = { ...threadPlace(), title, text: body, ...(skipSync ? { skip_sync: true } : {}) };
       if (plan && !chat) {
@@ -250,20 +265,30 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
       const r = await api.createThread({ ...thread, defer_start: true });
       await assignGroup(r.thread_id);
       await artifact?.link(r.thread_id);
-      const pdfFiles = files.flatMap((f) =>
-        f.file && (f.file.type === "application/pdf" || f.file.name.toLowerCase().endsWith(".pdf")) ? [f.file] : [],
-      );
-      const [uploaded] = await Promise.all([
-        Promise.all(files.flatMap((f) => (f.file ? [api.upload(r.thread_id, f.file)] : []))),
-        Promise.all(pdfFiles.map((file) => uploadPdfArtifact({ file, threadId: r.thread_id, projectId: project || null }).catch(() => undefined))),
-      ]);
+      const uploads = [...notes.flatMap((note) => note.files), ...rawFiles];
+      const uploaded = await Promise.all(uploads.map((file) => api.upload(r.thread_id, file)));
       await api.send(r.thread_id, thread.text ?? "", uploaded.map((u) => u.id));
       return r;
     },
-    onSuccess: (r) => onStarted(r.thread_id),
+    onSuccess: (r, { mentions = [] }) => { linkMentions(r.thread_id, mentions); onStarted(r.thread_id); },
+  });
+  useFirstArtifactComment(async (mode, note) => {
+    if (start.isPending) throw new Error("Se está creando el hilo.");
+    if (mode === "send") {
+      if (!form.ready) throw new Error("Elige el entorno y el modelo para iniciar el hilo.");
+      if (text.trim() || comments.length || files.length || dictation.active) {
+        throw new Error("Ya hay un mensaje empezado. Usa «Añadir al mensaje» para conservarlo.");
+      }
+      // Keep the comment in the box for a retry if starting the thread fails.
+      setComments([note]);
+      start.mutate({ draft: "", notes: [note] });
+    } else {
+      setComments((previous) => [...previous, note]);
+      box.current?.focus({ preventScroll: true });
+    }
   });
   const sendDraft = (draft: string, skipSync = false) => {
-    if ((draft.trim() || files.length) && form.ready && !start.isPending) start.mutate({ draft: outgoing(draft, tokens), skipSync });
+    if ((draft.trim() || files.length || comments.length) && form.ready && !start.isPending) start.mutate({ draft: outgoing(draft, tokens), skipSync, mentions: mentionedArtifacts(draft, tokens) });
   };
   // What starts the thread of a dictation without this page: only when it
   // takes a single request, so not with files, a plan or an artifact.
@@ -281,6 +306,7 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
     if (record.draft?.source !== text) return;
     form.remember();
     void assignGroup(record.id);
+    linkMentions(record.id, mentionedArtifacts(record.draft.source, tokens));
     onStarted(record.id);
   };
   const latestSendDraft = useRef(sendDraft);
@@ -296,7 +322,7 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
   const paint = useRef<HTMLDivElement>(null);
   const ranges = tokenRanges(text, tokens);
   const { snapSelection, deleteToken } = useTokenCaret(box, text, ranges, setText);
-  const areaStyle = mobile ? mobileArea : chat ? "min-h-9 !px-1.5 !py-1.5" : "min-h-14 !px-2 !py-1.5";
+  const areaStyle = line ? compactArea : chat ? "min-h-9 !px-1.5 !py-1.5" : "min-h-14 !px-2 !py-1.5";
   const areaClass = showingDictation ? "sr-only" : `${composerArea} ${areaStyle} ${ranges.length ? "text-transparent caret-slate-900 dark:caret-white" : ""}`;
   const layer = !showingDictation && ranges.length > 0 && (
     <div ref={paint} aria-hidden="true" className={`pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words text-[1rem] leading-6 ${areaStyle}`}>
@@ -307,7 +333,7 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
     const key = tokenKey(tokens, insert, token);
     setTokens((prev) => ({ ...prev, [key]: token }));
     return key;
-  });
+  }, { project: chat ? null : project || null });
   const insertThreadRef = useRef<(id: string, title: string, clientX?: number, clientY?: number) => void>(() => {});
   insertThreadRef.current = (id: string, title: string, clientX?: number, clientY?: number) => {
     const label = threadLabel(title);
@@ -365,33 +391,11 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
       el.removeEventListener("dory-thread-drop", onThreadDrop);
     };
   }, []);
-  // A project registered on a peer may arrive after the dialog closes.
-  const pendingProject = createdProject && !projects.data?.some((p) => p.id === createdProject.id) ? createdProject : undefined;
-  const projectOptions = [
-    { value: "", label: "Sin proyecto", icon: <ProjectIcon /> },
-    { value: createProjectOption, label: "Nuevo proyecto", icon: <Icon icon={FolderPlus} aria-hidden="true" className="size-4 shrink-0" /> },
-    ...(pendingProject ? [{ value: pendingProject.id, label: pendingProject.name, icon: <ProjectIcon project={{ ...pendingProject, icon: "", color: "" }} /> }] : []),
-    ...(projects.data ?? []).map((p) => ({ value: p.id, label: p.name, icon: <ProjectIcon project={p} /> })),
-  ];
-  const projectName = project && projectOptions.find((o) => o.value === project)?.label;
-  const chooseProject = (id: string) => {
-    if (id === createProjectOption) setCreatingProject(true);
-    else {
-      setProject(id);
-      setBase("");
-    }
-  };
-  const projectDialog = creatingProject && createPortal(
-    <NewProject initialNode={form.value.node} onClose={() => setCreatingProject(false)}
-      onCreated={(created, node) => {
-        setCreatedProject(created);
-        form.setNode(node);
-        setProject(created.id);
-      }} />,
-    document.body,
-  );
+  const projectName = project && projectList?.find((p) => p.id === project)?.name;
+  const projectChip = (variant?: "pill" | "text") => <ProjectChip variant={variant} value={project} initialNode={form.value.node}
+    onChange={(id, node) => { if (node) form.setNode(node); setProject(id); setBase(""); }} />;
   const modelPicker = (
-    <ModelPicker compact={mobile} iconOnly={chat && !mobile} align={chat ? "right" : "left"} models={models} providers={form.providers} modelId={form.value.model} selected={form.value.provider ? JSON.stringify([form.value.provider, form.value.model]) : ""} effort={form.value.effort}
+    <ModelPicker compact={mobile} iconOnly={(chat || line) && !mobile} at={chat || line ? "top-left" : "top-right"} models={models} providers={form.providers} modelId={form.value.model} selected={form.value.provider ? JSON.stringify([form.value.provider, form.value.model]) : ""} effort={form.value.effort}
       effortsOf={effortsOf}
       onSelectClose={() => box.current?.focus()}
       onChange={(value, effort) => {
@@ -405,7 +409,7 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
       <Icon icon={ClipboardText} className="size-4" />Modo plan
     </button>
   );
-  const modeToggle = artifact ? null : (
+  const modeToggle = (
     <div role="tablist" aria-label="Modo del hilo" className="relative inline-grid grid-cols-2 items-center rounded-full border border-slate-200 bg-white p-1 text-sm shadow-sm dark:border-border dark:bg-surface">
       <span
         aria-hidden="true"
@@ -423,8 +427,8 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
     </div>
   );
   const sendButton = (
-    <button type="submit" className={mobile || chat ? mobileSendButton : iconButton} title="Enviar" aria-label="Enviar" disabled={(!dictation.active && !dictation.value.trim() && !files.length) || dictation.phase === "finishing" || !form.ready || start.isPending}>
-      {start.isPending ? <span className="size-4 animate-spin rounded-full border-2 border-current border-t-transparent" /> : <Icon icon={ArrowUp} className="size-4" weight={mobile || chat ? "bold" : "regular"} />}
+    <button type="submit" className={line || chat ? mobileSendButton : iconButton} title="Enviar" aria-label="Enviar" disabled={(!dictation.active && !dictation.value.trim() && !files.length && !comments.length) || dictation.phase === "finishing" || !form.ready || start.isPending}>
+      {start.isPending ? <span className="size-4 animate-spin rounded-full border-2 border-current border-t-transparent" /> : <Icon icon={ArrowUp} className="size-4" weight={line || chat ? "bold" : "regular"} />}
     </button>
   );
   const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -436,23 +440,25 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
       submit();
     }
   };
+  const chipVariant = line ? "row" : "chip";
+  const chipAt = line ? "right-up" : "bottom-right";
   const workspaceChips = (
     <>
-      {(!mobile || artifact) && <Chip variant={mobile ? "row" : "chip"} below title="Entorno" icon={<Icon icon={Desktop} className="size-4 shrink-0" />} value={form.value.node} onChange={form.setNode} options={form.nodes} />}
-      {!mobile && !chat && <span aria-hidden="true" className="h-4 w-px bg-slate-200 dark:bg-border" />}
-      {!mobile && !artifact && !chat && <Chip below title="Proyecto" icon={<ProjectIcon />} value={project} onChange={chooseProject} options={projectOptions} />}
+      {(!mobile || artifact) && <Chip variant={chipVariant} at={chipAt} title="Entorno" prefix={artifact ? "Entorno" : undefined} icon={<Icon icon={Desktop} className="size-4 shrink-0" />} value={form.value.node} onChange={form.setNode} options={form.nodes} />}
+      {!line && !chat && <span aria-hidden="true" className="h-4 w-px bg-slate-200 dark:bg-border" />}
+      {!line && !chat && projectChip()}
       {!chat && project && !!branchList.data?.branches.length && (
         <>
-          <Chip variant={mobile ? "row" : "chip"} below={!mobile} title="Espacio de trabajo" icon={mode !== "checkout" ? <Icon icon={GitFork} className="size-4 shrink-0" /> : <Icon icon={FolderOpen} className="size-4 shrink-0" />}
+          <Chip variant={chipVariant} at={chipAt} title="Espacio de trabajo" icon={mode !== "checkout" ? <Icon icon={GitFork} className="size-4 shrink-0" /> : <Icon icon={FolderOpen} className="size-4 shrink-0" />}
             value={mode} onChange={(v) => { setMode(v as typeof mode); setBase(""); }}
             options={[{ value: "checkout", label: "Checkout actual" }, { value: "worktree", label: "Nuevo worktree" }, { value: "existing", label: "Worktree existente" }]} />
-          {!mobile && <span className="ml-auto" />}
+          {!line && <span className="ml-auto" />}
           {mode === "existing" && (worktreeList.data?.length ? (
-            <Chip variant={mobile ? "row" : "chip"} below={!mobile} align={mobile ? "left" : "right"} title="Worktree" icon={<Icon icon={GitBranch} className="size-4 shrink-0" />} value={chosen?.path ?? ""} onChange={setExisting}
+            <Chip variant={chipVariant} at={line ? chipAt : "bottom-left"} title="Worktree" icon={<Icon icon={GitBranch} className="size-4 shrink-0" />} value={chosen?.path ?? ""} onChange={setExisting}
               options={worktreeList.data.map((w) => ({ value: w.path, label: `${w.branch || "(sin rama)"} · ${w.path.split(/[/\\]/).pop()}${w.working ? " · en marcha" : w.threads ? ` · ${w.threads} hilo${w.threads > 1 ? "s" : ""}` : ""}` }))} />
-          ) : worktreeList.isSuccess && <span className="max-sm:block max-sm:px-3 max-sm:py-2 max-sm:text-sm max-sm:text-slate-500 max-sm:dark:text-muted">No hay worktrees</span>)}
+          ) : worktreeList.isSuccess && <span className={line ? "block px-3 py-2 text-sm text-slate-500 sm:px-2 sm:py-1.5 dark:text-muted" : undefined}>No hay worktrees</span>)}
           {mode !== "existing" && !!branchList.data?.branches.length && (
-            <Chip variant={mobile ? "row" : "chip"} below={!mobile} align={mobile ? "left" : "right"} shortcutBranch prefix={worktree ? "Desde" : undefined} title={worktree ? "Rama de la que sale el worktree" : "Rama del checkout"} icon={<Icon icon={GitBranch} className="size-4 shrink-0" />} value={branch} onChange={setBase}
+            <Chip variant={chipVariant} at={line ? chipAt : "bottom-left"} shortcutBranch prefix={worktree ? "Desde" : undefined} title={worktree ? "Rama de la que sale el worktree" : "Rama del checkout"} icon={<Icon icon={GitBranch} className="size-4 shrink-0" />} value={branch} onChange={setBase}
               options={branchList.data.branches.map((b) => ({ value: b, label: b }))} />
           )}
         </>
@@ -462,23 +468,33 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
   const recovery = <DictationRecovery dictation={dictation} />;
   const isSyncFailed = start.error && typeof start.error === "object" && "code" in start.error && (start.error as { code?: string }).code === "sync_failed";
   const error = isSyncFailed ? (
-    <div role="region" aria-label="Error de sincronización con origin" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-warning-border bg-warning-subtle px-3.5 py-2.5 text-xs text-amber-950 dark:text-amber-200">
+    <div role="region" aria-label="Error de sincronización con origin" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-warning-border bg-warning-subtle px-3.5 py-2.5 text-xs text-warning-text">
       <div className="min-w-0 flex-1">
         <ErrorText error={start.error} />
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" disabled={start.isPending} onClick={() => sendDraft(text, false)} className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-amber-900 px-3 text-xs font-medium text-white transition-colors hover:bg-amber-800 disabled:opacity-50 dark:bg-amber-500/20 dark:text-amber-200 dark:hover:bg-amber-500/30">
+        <button type="button" disabled={start.isPending} onClick={() => sendDraft(text, false)} className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-warning-text px-3 text-xs font-medium text-white transition-colors hover:bg-warning-text/90 disabled:opacity-50 dark:text-canvas">
           Reintentar
         </button>
-        <button type="button" disabled={start.isPending} onClick={() => sendDraft(text, true)} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-warning-border bg-white/80 px-3 text-xs font-medium text-amber-950 transition-colors hover:bg-warning-subtle disabled:opacity-50 dark:bg-transparent dark:text-amber-200 dark:hover:bg-amber-950/50">
+        <button type="button" disabled={start.isPending} onClick={() => sendDraft(text, true)} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-warning-border bg-white/80 px-3 text-xs font-medium text-warning-text transition-colors hover:bg-warning-subtle disabled:opacity-50 dark:bg-transparent dark:hover:bg-warning/15">
           Continuar sin sincronizar
         </button>
       </div>
     </div>
   ) : <ErrorText error={start.error ?? dictation.error ?? form.error ?? projects.error ?? branchList.error} />;
-  const phoneBox = mobile && (
-      <MobileComposer active={dictation.active || !!text}
-        form={{ "data-composer-drop": true, "data-dictation-panel": true, "data-unsaved-draft": !!text.trim() || files.length > 0 || dictation.active, onSubmit: (e) => { e.preventDefault(); submit(); }, ...attach.formProps }}
+  const editBox = editing && (
+    <ZoneCommentBox key={editing.comment.id} anchor={editing.anchor} contextLine={editing.comment.label} onCancel={() => setEditing(null)}
+      edit={{
+        comment: editing.comment.reply,
+        onSave: (reply) => { setComments((all) => all.map((c) => (c.id === editing.comment.id ? { ...c, reply } : c))); setEditing(null); },
+        onRemove: () => { setComments((all) => all.filter((c) => c.id !== editing.comment.id)); setEditing(null); },
+      }} />
+  );
+  const lineBox = line && (
+      <LineComposer active={dictation.active || !!text}
+        target={artifact?.target({ locked: dictation.active || start.isPending || files.length > 0 || comments.length > 0, take: () => ({ text, tokens }) })}
+        hasBranch={!!project && mode !== "existing" && !!branchList.data?.branches.length}
+        form={{ ref: formRef, "data-composer-drop": true, "data-dictation-panel": true, "data-unsaved-draft": !!artifact && (!!text.trim() || files.length > 0 || comments.length > 0 || dictation.active), onSubmit: (e) => { e.preventDefault(); submit(); }, ...attach.formProps }}
         menu={(close) => <>
           <ComposerMenuSection>{attach.attachItems(close)}</ComposerMenuSection>
           <ComposerMenuSection>
@@ -488,15 +504,39 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
           </ComposerMenuSection>
           <ComposerMenuSection>{workspaceChips}</ComposerMenuSection>
         </>}
-        top={<>{!dictation.active && suggest.menu}{attach.tray}</>}
+        top={<>
+          {!dictation.active && suggest.menu}
+          {comments.length > 0 && (
+            <div className="flex shrink-0 gap-2 overflow-x-auto px-3 pt-2">
+              {comments.map((note) => (
+                <div key={note.id} className="flex max-w-full shrink-0 items-center rounded-full bg-accent-subtle text-xs text-accent-text">
+                  <button type="button" disabled={start.isPending} title="Editar comentario"
+                    aria-label={`Editar comentario: ${note.reply || note.label}`} onClick={(e) => setEditing({ comment: note, anchor: startOf(e.currentTarget) })}
+                    className="flex min-w-0 items-center gap-1.5 py-1 pl-3 max-sm:min-h-11">
+                    <Icon icon={ChatCircle} className="size-4 shrink-0" />
+                    <span className="truncate">{note.reply || note.label}</span>
+                  </button>
+                  <button type="button" disabled={start.isPending} title="Quitar comentario"
+                    aria-label={`Quitar comentario: ${note.reply || note.label}`} onClick={() => setComments((all) => all.filter((c) => c.id !== note.id))}
+                    className="grid shrink-0 place-items-center self-stretch pl-1.5 pr-3 max-sm:min-w-11 max-sm:pl-0 max-sm:pr-0">
+                    <Icon icon={X} className="size-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+          {attach.tray}
+        </>}
         field={<>
-          {dictation.preview && <DictationPreview value={dictation.value} range={dictation.preview} className={mobileArea} />}
+          {dictation.preview && <DictationPreview value={dictation.value} range={dictation.preview} className={compactArea} />}
           {layer}
           <textarea ref={box} spellCheck={false} {...suggest.hover} onClick={suggest.openToken} onScroll={(e) => { if (paint.current) paint.current.scrollTop = e.currentTarget.scrollTop; }} data-dictation-disabled={start.isPending || undefined} rows={1} value={dictation.value} readOnly={dictation.active} onChange={(e) => setText(e.target.value)} onSelect={() => { if (!dictation.active) { snapSelection(); suggest.track(); } }} aria-label="Mensaje"
-            placeholder={dictation.active ? "" : plan ? "Describe la tarea…" : "Escribe aquí…"} onKeyDown={onKeyDown}
+            autoFocus={!mobile}
+            placeholder={dictation.active ? "" : artifact ? artifactPlaceholder : plan ? "Describe la tarea…" : "Escribe aquí…"} onKeyDown={onKeyDown}
             className={areaClass} />
         </>}
-        actions={<>{modelPicker}<DictationMic round dictation={dictation} disabled={start.isPending} />{sendButton}</>} />
+        model={modelPicker} actions={<><DictationMic round="phone" dictation={dictation} disabled={start.isPending} />{sendButton}</>}
+        below={artifact && <div className="space-y-2 px-4 pb-2 empty:hidden">{recovery}{error}</div>} />
   );
   const headingRef = useRef<HTMLHeadingElement>(null);
   const projectLabelRef = useRef<HTMLSpanElement>(null);
@@ -539,25 +579,24 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
       )}
     </div>
   );
-  if (phoneBox && artifact) return <>{phoneBox}{recovery}{error}{projectDialog}</>;
-  if (phoneBox) {
+  if (artifact) return <>{lineBox}{editBox}</>;
+  if (lineBox) {
     // On phones the box is one line pinned to the bottom; the project is
     // picked from the title and the rest hides behind the + button.
-    const projectSelect = (variant: "pill" | "text") => <Chip below variant={variant} title="Proyecto" icon={<ProjectIcon />} value={project} onChange={chooseProject}
-      placeholder="Elegir proyecto" options={projectOptions} />;
     return (
       <div className="flex min-h-0 flex-1 flex-col">
         {/* Leave room for one line, the actions and bottom padding even when
-            the project controls wrap on a short screen. */}
-        <div className="flex max-h-[calc(100%-6.25rem)] shrink-0 grow flex-col overflow-y-auto">
-          {modeToggle && <div className="flex justify-center pt-3">{modeToggle}</div>}
+            the project controls wrap on a short screen. Raised 1px so the
+            mode toggle is centred with the sidebar button. */}
+        <div className="-mt-px flex max-h-[calc(100%-6.25rem)] shrink-0 grow flex-col overflow-y-auto">
+          <div className="flex justify-center">{modeToggle}</div>
           <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
             <h1 ref={headingRef} className="text-3xl font-light tracking-tight">
-              {chat ? "¿En qué te ayudo?" : projectName ? <>¿Qué construimos en {projectSelect("text")}?</> : "¿Qué hacemos hoy?"}
+              {chat ? "¿En qué te ayudo?" : projectName ? <>¿Qué construimos en {projectChip("text")}?</> : "¿Qué hacemos hoy?"}
             </h1>
             <div className="flex flex-wrap items-center justify-center gap-2 text-sm">
-              {!chat && !projectName && projectSelect("pill")}
-              <Chip below variant="pill" title="Entorno" icon={<Icon icon={Desktop} className="size-4 shrink-0" />} value={form.value.node} onChange={form.setNode} options={form.nodes} />
+              {!chat && !projectName && projectChip("pill")}
+              <Chip at="bottom-right" variant="pill" title="Entorno" icon={<Icon icon={Desktop} className="size-4 shrink-0" />} value={form.value.node} onChange={form.setNode} options={form.nodes} />
             </div>
             <div
               aria-hidden={chat || !projectName || undefined}
@@ -572,26 +611,22 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
         <div className="mt-auto flex min-h-0 flex-col px-2 pb-1">
           <div className="relative flex min-h-0 flex-col">
             {groupTab}
-            {phoneBox}
+            {lineBox}
           </div>
         </div>
         {recovery}
         {error}
-        {projectDialog}
       </div>
     );
   }
   return (
     <>
-      {projectDialog}
-      {modeToggle && (
-        <div className={centered ? "absolute inset-x-0 top-4 flex justify-center" : "mb-4 flex justify-center"}>
-          {modeToggle}
-        </div>
-      )}
+      <div className={centered ? "absolute inset-x-0 top-4 flex justify-center" : "mb-4 flex justify-center"}>
+        {modeToggle}
+      </div>
       <div className={centered ? "sm:absolute sm:inset-x-0 sm:top-[calc(50%-1.75rem)]" : "space-y-2"}>
       <div className={centered ? "relative" : "space-y-2"}>
-      {!artifact && <div className={`mb-6 text-center ${centered ? "absolute inset-x-0 bottom-full" : ""}`}>
+      <div className={`mb-6 text-center ${centered ? "absolute inset-x-0 bottom-full" : ""}`}>
         <h1 ref={headingRef} className="text-3xl font-light tracking-tight">
           {chat ? "¿En qué te ayudo?" : projectName ? <>¿Qué construimos en <span ref={projectLabelRef} className="inline-block font-semibold">{projectName}</span>?</> : "¿Qué hacemos hoy?"}
         </h1>
@@ -600,14 +635,14 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
           className={`grid transition-[grid-template-rows,opacity,margin] duration-200 ease-out motion-reduce:transition-none ${!chat && projectName ? "mt-2 grid-rows-[1fr] opacity-100" : "pointer-events-none mt-0 grid-rows-[0fr] opacity-0"}`}
         >
           <div className="overflow-hidden">
-            <button type="button" tabIndex={!chat && projectName ? 0 : -1} onClick={() => setProject("")} className="text-sm font-medium text-slate-500 hover:text-slate-800 dark:text-muted dark:hover:text-slate-200">
+            <button type="button" tabIndex={!chat && projectName ? 0 : -1} onClick={() => setProject("")} className="text-sm font-medium text-slate-500 hover:text-slate-800 dark:text-muted dark:hover:text-text">
               o empieza sin proyecto
             </button>
           </div>
         </div>
-      </div>}
-      {!artifact && groupTab}
-      <form ref={formRef} data-composer-drop data-dictation-panel data-unsaved-draft={!!text.trim() || files.length > 0 || dictation.active}
+      </div>
+      {groupTab}
+      <form ref={formRef} data-composer-drop data-dictation-panel
         className={`${composerFrame} transition-[border-radius] duration-200 ease-out motion-reduce:transition-none ${chat ? "!rounded-[28px]" : ""} ${targetGroup ? "!rounded-tl-none" : ""}`}
         onSubmit={(e) => { e.preventDefault(); submit(); }}
         {...attach.formProps}>
@@ -634,7 +669,7 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
               {attach.attachButton}
               <div className={`flex items-center gap-0.5 transition-opacity duration-200 ease-out ${chat ? "pointer-events-none opacity-0" : "opacity-100"}`}>
                 {!chat && modelPicker}
-                {!artifact && planToggle}
+                {planToggle}
               </div>
             </div>
             <div className="pointer-events-auto ml-auto flex shrink-0 items-center gap-1">
@@ -668,7 +703,7 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
 export function Home() {
   const navigate = useNavigate();
   return (
-    <div className="keyboard-follow relative mx-auto flex h-[calc(100dvh_-_var(--page-chrome)_-_var(--tabbar))] max-w-3xl flex-col justify-center sm:h-[calc(100dvh-3rem-2px)]">
+    <div className="keyboard-follow relative mx-auto flex h-[calc(100dvh_-_var(--page-chrome)_-_var(--tabbar))] max-w-3xl flex-col justify-center">
       <NewThread centered onCreated={(id) => navigate({ to: "/threads/$threadId", params: { threadId: id } })} />
     </div>
   );

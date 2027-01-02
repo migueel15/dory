@@ -2,7 +2,7 @@ import { api } from "../../api/client";
 import { filesApi } from "../../lib/files/client";
 import { htmlApp } from "../artifacts/html-source";
 import { readReference } from "./read-reference";
-import { showPanelTab } from "./side-panel";
+import { showArtifactTab } from "./side-panel";
 
 export async function readDocument(thread: string, path: string, signal?: AbortSignal) {
   if (/^(?:[a-z]:)?\//i.test(path)) return readReference(thread, path, signal);
@@ -25,12 +25,12 @@ export async function openDocument(thread: string, project: string | null, path:
     for (const item of linked) {
       if (item.kind !== kind || item.title !== title) continue;
       if ((await api.artifacts.get(item.id)).body === body) {
-        showPanelTab(thread, "artifacts", { artifact: item.id, full: false });
+        showArtifactTab(thread, item.id);
         return;
       }
     }
     const created = await api.artifacts.create({ kind, title, body, thread_id: thread, project_id: project });
-    showPanelTab(thread, "artifacts", { artifact: created.id, full: false });
+    showArtifactTab(thread, created.id);
   } finally {
     pending.delete(key);
   }

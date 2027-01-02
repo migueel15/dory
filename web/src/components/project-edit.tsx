@@ -24,7 +24,7 @@ export function ProjectEdit({ project, onClose }: { project: Project; onClose: (
         <span className="mt-6 grid size-14 shrink-0 place-items-center rounded-xl border border-slate-200 dark:border-border"><ProjectIcon project={shown} className="size-8" /></span>
         <div className="min-w-0 flex-1 space-y-3">
           <Label text="Nombre"><Input autoFocus value={name} onChange={(e) => setName(e.target.value)} /></Label>
-          <Label text="Slug"><Input className="font-mono" value={slug} onChange={(e) => setOwnSlug(e.target.value)} /></Label>
+          <Label text="Slug"><Input value={slug} onChange={(e) => setOwnSlug(e.target.value)} /></Label>
         </div>
       </form>
       <IconChoices autoFocus={false} shown={shown} disabled={save.isPending} pick={(icon) => setLook((l) => ({ ...l, icon }))}>

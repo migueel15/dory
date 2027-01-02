@@ -60,17 +60,23 @@ Las que bloquean se pueden cancelar u omitir. En las demás hay que contestar to
 
 ## Citar texto
 
-Selecciona texto con un hilo abierto y elige **Citar** para añadirlo al mensaje, o **Responder** para escribir una respuesta a ese fragmento. Las citas se apilan encima del cuadro de mensaje. Puedes quitar una cita con su ×. Al enviar, se incluye cada fragmento con su respuesta y el texto que hayas escrito en el cuadro principal.
+Selecciona texto con un hilo abierto y elige **Citar** para añadirlo al mensaje, o **Responder** para escribir una respuesta a ese fragmento. Las citas se apilan encima del cuadro de mensaje. Pulsa una cita para escribir o cambiar su comentario antes de enviar, o quítala con su ×. Al enviar, se incluye cada fragmento con su respuesta y el texto que hayas escrito en el cuadro principal.
 
 ## Referencias
 
-En el cuadro de mensaje, `@` busca modelos, entornos, artefactos y archivos; `$`, skills; `/`, al inicio, comandos; y `#`, las issues y pull requests del proyecto, por número o por palabras del título. Al abrirse muestra las abiertas; al escribir busca también en GitHub entre las cerradas, por número exacto o por palabras completas. Las issues y pull requests llevan el color de su estado: verde si están abiertas, gris si son borradores o issues no planificadas, rojo si tienen conflictos o se cerraron sin fusionar y morado si la pull request está fusionada o la issue, cerrada. `#` requiere que el proyecto tenga un repositorio de GitHub. Cada referencia se ve con su icono y un nombre corto, y al pasar el ratón muestra el detalle. El agente recibe la ruta, el enlace, el modelo completo o el identificador del entorno.
+En el cuadro de mensaje, `@` busca modelos, entornos, artefactos y archivos (los artefactos del hilo salen primero, y después los demás del proyecto y los generales; al enviar, el mencionado queda vinculado al hilo); `$`, skills; `/`, al inicio, comandos; y `#`, las issues y pull requests del proyecto, por número o por palabras del título. Al abrirse muestra las abiertas; al escribir busca también en GitHub entre las cerradas, por número exacto o por palabras completas. Las issues y pull requests llevan el color de su estado: verde si están abiertas, gris si son borradores o issues no planificadas, rojo si tienen conflictos o se cerraron sin fusionar y morado si la pull request está fusionada o la issue, cerrada. `#` requiere que el proyecto tenga un repositorio de GitHub. Cada referencia se ve con su icono y un nombre corto, y al pasar el ratón muestra el detalle. El agente recibe la ruta, el enlace, el modelo completo o el identificador del entorno.
 
-Un clic en una referencia la abre, tanto en los mensajes como en el cuadro de mensaje: los archivos y artefactos, en el panel lateral; las webs, en el navegador; las issues y pull requests, en su vista de Dory; los entornos, en **Entornos**; y las skills del catálogo de Dory, en **Skills**. Las que se pueden abrir se subrayan al pasar el ratón. En el cuadro de mensaje, un clic en un modelo abre el selector para cambiarlo. También se reconocen `propietario/repo#613` y, si el proyecto tiene un solo repositorio, `#613`. Un número de una sola cifra solo se enlaza si es una issue o pull request abierta.
+Un clic en una referencia la abre, tanto en los mensajes como en el cuadro de mensaje: los archivos y artefactos, en el panel lateral; las webs, en el navegador; las issues y pull requests, en su vista de Dory; los entornos, en **Entornos**; y las skills del catálogo de Dory, en **Skills**. Las que se pueden abrir se subrayan al pasar el ratón. Los archivos Markdown, HTML y PDF, también los PDF adjuntos, se abren en **Vista previa** solo para verlos; **Guardar como artefacto** los convierte en un artefacto vinculado al hilo. En el cuadro de mensaje, un clic en un modelo abre el selector para cambiarlo. También se reconocen `propietario/repo#613` y, si el proyecto tiene un solo repositorio, `#613`. Un número de una sola cifra solo se enlaza si es una issue o pull request abierta.
 
-## Adjuntar imágenes
+## Imágenes y archivos
 
-Pega una imagen o añádela con el botón **Adjuntar**. En el móvil, el botón **+** del cuadro de mensaje abre un menú con **Cámara**, **Fotos** y **Archivos**, además de las skills, las referencias y las opciones del hilo. La miniatura queda junto a tu mensaje en el historial. Pulsa la imagen para ampliarla y pulsa Escape para cerrar la vista.
+Pega una imagen o añádela con el botón **Adjuntar**. En el móvil, el botón **+** del cuadro de mensaje abre un menú con **Cámara**, **Fotos** y **Archivos**, además de las skills, las referencias y las opciones del hilo. La miniatura queda junto a tu mensaje en el historial.
+
+Un PDF se adjunta igual que cualquier archivo y el agente lo recibe con el mensaje. Al pulsarlo, antes o después de enviarlo, o al pulsar una referencia del agente a un PDF, se abre en el visor del panel derecho.
+
+Pulsa una imagen para ampliarla. Dentro, un clic, la rueda o el pellizco cambian el zoom. Se cierra con Escape, pulsando fuera de ella o, en el móvil, deslizando hacia arriba o hacia abajo.
+
+Con el clic derecho, o manteniendo el dedo en el móvil, sobre una imagen, un vídeo, un adjunto o una referencia a un archivo se abre un menú con sus acciones: copiar, descargar, compartir o ampliar, según el archivo y el dispositivo. En la app de Android, **Descargar** lo guarda en Descargas y **Compartir** abre el menú del sistema, con un máximo de 200 MB por archivo.
 
 ## Proyectos
 
@@ -111,14 +117,25 @@ Para implementar, las dependencias deben estar resueltas.
 
 ## Artefactos
 
-Un artefacto es un documento de Dory, no un fichero del repositorio ni el plan de una tarea. Puede ser general o de un proyecto, se vincula a uno o varios hilos y se replica por la malla. Los tipos son el documento Markdown, el PDF y la pizarra, con un cuerpo de hasta 1 MB. Todos los nodos deben estar actualizados para verlos.
+Un artefacto es un documento de Dory, no un fichero del repositorio ni el plan de una tarea. Puede ser general o de un proyecto, se vincula a uno o varios hilos y se replica por la malla. Los tipos son el documento Markdown, el PDF, la pizarra y la app de React, con un cuerpo de hasta 1 MB. Todos los nodos deben estar actualizados para verlos.
 
 - En el panel lateral de un hilo, la pestaña **Artefactos** lista los vinculados; **Añadir** busca entre los del proyecto y los generales o crea un documento o una pizarra. La pestaña se abre sola cuando el agente crea o cambia uno.
 - El documento se guarda solo tras una pausa al escribir. Si el agente lo cambió a la vez, se fusionan las dos ediciones como en el plan.
-- La **pizarra** es un editor Excalidraw con el aspecto de Dory minimalista (sin biblioteca, ayuda, zoom ni deshacer/rehacer en pantalla; el zoom y deshacer siguen con la rueda y el teclado; el menú tiene cuadrícula, buscar, exportar imagen y limpiar), con trazo fino por defecto, dentro del panel o a pantalla completa; a pantalla completa ocupa toda la sección, con la caja del hilo flotando encima. Se guarda sola tras una pausa. Lo que dibuja el agente aparece en vivo y se fusiona elemento a elemento con lo que estás dibujando. En el panel lateral, una pastilla abajo a la derecha ofrece **Mensaje** (envía al hilo un mensaje sobre la pizarra o la selección, con su imagen) y **Comentar** (al pulsarlo, arrastra o pulsa sobre lo que quieres comentar; al soltar se abre el comentario con su recorte, para enviar o añadir al borrador; pulsar fuera lo cierra y deja seguir eligiendo). A pantalla completa, el mismo modo se activa con el botón de comentar de la caja del hilo. Mientras está abierta, el editor guarda un PNG de la pizarra para que el agente pueda verla. Los trazos a mano alzada tienen siempre grosor uniforme y fino, sin presión del lápiz ni afinado por velocidad; el grosor se elige en el panel de propiedades. Todavía no admite imágenes pegadas.
-- **Pantalla completa** ocupa el panel y el chat, con la caja del hilo flotando abajo y, encima, el estado del agente y su última respuesta.
+- La **pizarra** es un editor Excalidraw con el aspecto de Dory minimalista (sin biblioteca, ayuda, zoom ni deshacer/rehacer en pantalla; el zoom y deshacer siguen con la rueda y el teclado; el menú tiene cuadrícula, buscar, exportar imagen y limpiar), con trazo fino por defecto, dentro del panel o a pantalla completa; a pantalla completa ocupa toda la sección, con la caja del hilo flotando encima. Se guarda sola tras una pausa. Lo que dibuja el agente aparece en vivo y se fusiona elemento a elemento con lo que estás dibujando. En el panel lateral, una pastilla abajo a la derecha ofrece **Comentar** (al pulsarlo, arrastra o pulsa sobre lo que quieres comentar; al soltar se abre el comentario con su recorte, para enviar o añadir al borrador; pulsar fuera lo cierra y deja seguir eligiendo). A pantalla completa, el mismo modo se activa con el icono del bocadillo en la caja del hilo. Mientras está abierta, el editor guarda un PNG de la pizarra para que el agente pueda verla. Los trazos a mano alzada tienen siempre grosor uniforme y fino, sin presión del lápiz ni afinado por velocidad; el grosor se elige en el panel de propiedades. Todavía no admite imágenes pegadas.
+- Para ver un artefacto más grande desde un hilo, usa **Pantalla completa** en la cabecera del panel lateral. Es el único botón para ampliar: sirve para cualquier pestaña.
 - La sección **Artefactos** de la barra principal los lista todos, con búsqueda por título y contenido, filtros por proyecto y tipo, y la papelera para restaurar.
-- Al abrir uno desde esa sección, el mensaje va al hilo vinculado con actividad más reciente, o crea un hilo nuevo si no tiene ninguno. El selector **Enviar a** cambia el destino y **Hilos vinculados** abre uno. Desde un hilo, **Nuevo hilo con este artefacto** empieza con el contexto limpio.
+- Al abrir un artefacto desde esa sección, la vista ocupa todo el espacio junto a la barra lateral y, en el móvil, toda la pantalla. Los cuatro tipos comparten la cabecera y una caja de mensaje flotante. Al enviar el mensaje, el artefacto sigue a pantalla completa.
+- En la caja flotante puedes escribir, dictar y enviar. El botón a la izquierda del micrófono permite cambiar el modelo y el razonamiento. Abre **+** para adjuntar archivos, insertar referencias o elegir skills. Al empezar un hilo, ahí también eliges el entorno y, si el proyecto tiene ramas, el espacio de trabajo y la rama.
+- El mensaje siempre se refiere al artefacto abierto, y en un PDF, también a la página que estás viendo: el agente lo recibe aunque no lo escribas. La lengüeta de encima de la caja muestra a qué hilo va. Desde **Artefactos** es el vinculado con actividad más reciente, o uno nuevo si todavía no hay ninguno; ahí puedes pulsarlo para elegir otro, empezar uno nuevo o ir al hilo; lo que hayas escrito se conserva. Con comentarios o adjuntos en la caja no se puede cambiar de hilo. Dentro de un hilo, el mensaje va siempre a ese hilo, y `⋯` ofrece **Nuevo hilo con este artefacto**. El bocadillo cuadrado con líneas, a la derecha de la lengüeta, despliega hacia arriba la última respuesta del agente. Mientras trabaja, la lengüeta dice qué hace y, al terminar, **Ha respondido**. En los PDF, **+** incluye además las opciones para explicar y resumir.
+- El bocadillo redondo permite comentar en los cuatro tipos de artefacto. Selecciona, escribe el comentario y envíalo o añádelo al mensaje. Cada tipo selecciona a su manera:
+  - **Documento**: bloques de texto, como en los planes. Arrastra para tomar varios, pulsa un título para tomar su sección y usa Mayús o Ctrl para sumar o quitar bloques. En el móvil, cada toque suma o quita un bloque y arrastrar desplaza el documento. Se cita su Markdown.
+  - **PDF**: una zona de la página, con su recorte y el número de página.
+  - **Pizarra**: los trazos y elementos que marques, con su recorte.
+  - **App de React**: una zona de la vista previa, con su captura y los textos que contiene. Si la página no se puede capturar, como un HTML importado, se envía solo la descripción. En la vista de código se cita el texto marcado.
+- Al añadir un comentario al mensaje, su marco se queda dibujado en gris sobre el artefacto hasta que envías el mensaje o quitas la cita. Así puedes recorrer el artefacto, marcar varias partes y verlas todas. El bocadillo del borde del marco abre el comentario para cambiarlo o quitarlo; también puedes hacerlo pulsando la cita en la caja. Con ratón, el modo de comentario sigue activo para marcar la siguiente parte; en el móvil se desactiva después de marcar una zona, para que puedas desplazar la página, salvo en los documentos. Si el contenido cambia, el marco sigue a su texto o a sus elementos; si desaparecen, el marco se quita y la cita se conserva.
+- Si todavía no hay hilo, el comentario enviado lo crea. En el panel lateral del ordenador, el botón **Comentar** hace lo mismo.
+- Con el panel al lado del chat, los mensajes se escriben en el chat; el artefacto solo ofrece **Comentar** y, en los PDF, **Preguntar**. Si la ventana es estrecha, como en el móvil o una tableta, el panel tapa el chat y la caja completa aparece en él, sin ampliar el artefacto. Lo que dejes escrito pasa a la caja del chat al cerrar el panel, y al revés. El comentario se abre justo encima del teclado. El artefacto se mantiene en su sitio al abrir el teclado, también si buscas texto o escribes al hilo.
+- El menú de tres puntos de la cabecera reúne las herramientas del artefacto. En los PDF, la navegación y el zoom quedan a la vista.
 - El historial de versiones es una referencia reciente: los guardados seguidos de quien escribe se agrupan en una versión (como mucho una cada 15 minutos de edición continua) y cada nodo conserva las 50 más recientes del último mes. La versión actual nunca se borra.
 - Enviar a la papelera conserva los vínculos. Los artefactos archivados aparecen también en **Ajustes → Mantenimiento → Papelera**, donde se pueden restaurar o borrar para siempre, y se borran solos al cumplir la retención de la papelera, con su historial, su vista previa y los PDF que ya nadie usa.
 
@@ -230,7 +247,7 @@ En **Ajustes → Navegador** eliges, por nodo, si los agentes pueden usar el nav
 
 En **Ajustes → Apariencia**, la escala de la interfaz va del 75% al 200%. También cambia con Ctrl + y Ctrl − (Cmd en macOS) y vuelve al 100% con Ctrl 0. Se guarda en cada navegador o app de escritorio.
 
-En la misma sección eliges la **fuente de la interfaz** y la **fuente de la terminal** entre las instaladas en ese equipo (la de la terminal, solo de ancho fijo). La interfaz usa por defecto San Francisco, la del sistema, en Mac, iPhone y iPad, e Inter en el resto; Inter viene incluida en Dory, no hace falta instalarla y también se puede elegir en Mac. La elegida va la primera de una pila que conserva las predeterminadas detrás: si falta o no tiene un símbolo, se usa la siguiente (interfaz: San Francisco en Apple, Inter, la del sistema; terminal: Nerd Fonts, luego la monoespaciada del sistema) y al final la genérica. Para ver los iconos de la terminal conviene una Nerd Font. Se guarda en cada navegador o app de escritorio. A la derecha de cada selector está su tamaño en px (interfaz 16, terminal 13 por defecto), con un botón para restablecerlo; el de la interfaz se combina con la escala.
+En la misma sección eliges la **fuente de la interfaz** y la **fuente de la terminal** entre las instaladas en ese equipo (la de la terminal, solo de ancho fijo). La de la terminal se usa también en el código, los diffs, el editor y las rutas; toda la app usa solo esas dos. Los tamaños sí son independientes: el de la terminal solo cambia la terminal. La interfaz usa por defecto San Francisco, la del sistema, en Mac, iPhone y iPad, e Inter en el resto; Inter viene incluida en Dory, no hace falta instalarla y también se puede elegir en Mac. La elegida va la primera de una pila que conserva las predeterminadas detrás: si falta o no tiene un símbolo, se usa la siguiente (interfaz: San Francisco en Apple, Inter, la del sistema; terminal: Nerd Fonts, luego la monoespaciada del sistema) y al final la genérica. Para ver los iconos de la terminal conviene una Nerd Font. Se guarda en cada navegador o app de escritorio. A la derecha de cada selector está su tamaño en px (interfaz 16, terminal 13 por defecto), con un botón para restablecerlo; el de la interfaz se combina con la escala.
 
 ## Atajos
 
@@ -239,7 +256,7 @@ En **Ajustes → Atajos** puedes consultar y cambiar las combinaciones, cancelar
 | Acción | Combinación inicial |
 |---|---|
 | Nuevo hilo | Ctrl+N |
-| Buscar hilos | Ctrl+Mayús+F |
+| Buscar hilos (abre la paleta en Hilos) | Ctrl+Mayús+F |
 | Paleta de comandos | Ctrl+K |
 | Modelo | Ctrl+Mayús+M |
 | Modo plan o planificar conversación | Ctrl+Mayús+P |
@@ -250,6 +267,17 @@ En **Ajustes → Atajos** puedes consultar y cambiar las combinaciones, cancelar
 | Panel lateral | Ctrl+Mayús+J |
 | Dictado | Ctrl+D |
 
-La paleta también busca tareas, proyectos, entornos y PR e issues de los repositorios seguidos. Seleccionar una tarea abre su detalle sin cambiar su estado. La búsqueda de GitHub puede indicar resultados incompletos si alguna consulta falla.
+La paleta es el único buscador de la aplicación: se abre también con el botón ⌘ de la barra lateral, que en el móvil es una lupa. Sin escribir nada muestra los últimos hilos y las acciones. Al escribir encuentra:
 
-Para evitar perder un borrador, Dory impide que los comandos de navegación abandonen su vista mientras haya texto, citas o adjuntos pendientes. La búsqueda dentro de Hilos abre la lista sin salir del hilo actual.
+- **Hilos**, activos y archivados, por su título, proyecto, repositorio o rama.
+- **Tareas**, también por su descripción.
+- **Proyectos**, **automatizaciones**, **artefactos** y **entornos**.
+- **Pull requests** e **issues** de los repositorios seguidos, por su título o su número (`#123`).
+- **Ajustes**, con cada una de sus opciones, **skills**, **conectores** y **memorias**.
+- **Acciones**: crear un hilo, una idea, un artefacto, una automatización o un proyecto, cambiar el tema e ir a cualquier sección. Con un hilo abierto, también renombrarlo, fijarlo, archivarlo o detener su turno.
+
+Con ↑ y ↓ eliges un resultado, con Enter lo abres y con ← y → cambias de categoría. Tab abre un hilo nuevo con lo que hayas escrito, sin enviarlo; si ya tenías un borrador, lo añade al final.
+
+Lo que Dory ya tiene cargado aparece mientras escribes. Las tareas que lo mencionan en su descripción y el resto de GitHub llegan después, debajo. GitHub limita las búsquedas por minuto: si alguna falla, la paleta lo indica.
+
+Cambiar de vista desde la paleta conserva los borradores de los hilos. Solo la caja de mensaje de un artefacto no guarda el suyo: si tiene texto, Dory pregunta antes de salir.

@@ -1,22 +1,21 @@
 import { displaySource } from "./html-source";
-import { ArrowClockwise, ChatCircle, Code, Play, WarningCircle, X } from "@phosphor-icons/react";
+import { ArrowClockwise, Code, Play, WarningCircle, X } from "@phosphor-icons/react";
 import { Icon } from "../../components/icon";
 import { Compartment, EditorState } from "@codemirror/state";
 import { languages } from "@codemirror/language-data";
 import { EditorView, lineNumbers } from "@codemirror/view";
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { api } from "../../api/client";
-import { useArtifact } from "../../api/queries/artifacts";
-import { ErrorText, Notice, iconButton, uuid } from "../../components/ui";
-import { ZoneCommentBox } from "../../components/zone-comment";
-import { addDraftQuote } from "../../lib/draft-quotes";
-import { hasWindowClose } from "../../lib/window-close";
-import {
-  ArtifactSidePill,
-  artifactRefLine,
-  artifactSidePillButton,
-  artifactSidePillIdle,
-} from "./artifact-side-pill";
+import { useEffect, useRef, useState, type WheelEvent as ReactWheelEvent } from "react";
+import { api, type Artifact } from "../../api/client";
+import { ErrorText, Notice, iconButton } from "../../components/ui";
+import type { NormalizedRect } from "../../lib/zone-capture";
+import { ArtifactAppComments, type AppPlace } from "./artifact-comments";
+import { AppMarks, CodeMarks } from "./artifact-app-marks";
+import { ArtifactSidePill } from "./artifact-side-pill";
+import captureScript from "./app-capture.js?raw";
+import marksScript from "./app-marks.js?raw";
+import { useTerminalFont, useUiFont } from "../../lib/fonts";
+import { useFoldedTools } from "../thread/panel-bar";
+import { ArtifactHeader, type ArtifactViewProps } from "./artifact-header";
 
 type AppRuntimeError = {
   message: string;
@@ -53,9 +52,9 @@ function ReadOnlyCode({ code }: { code: string }) {
           EditorView.lineWrapping,
           langComp.current.of([]),
           EditorView.theme({
-            "&": { height: "100%", fontSize: "12.5px", fontFamily: "var(--font-mono, ui-monospace, monospace)" },
-            ".cm-scroller": { overflow: "auto", padding: "8px 0" },
-            ".cm-gutters": { backgroundColor: "transparent", borderRight: "1px solid var(--border, #2a2a30)", color: "var(--muted, #9898a2)" },
+            "&": { height: "100%", fontSize: "12.5px" },
+            ".cm-scroller": { fontFamily: "var(--font-mono)", overflow: "auto", padding: "8px 0" },
+            ".cm-gutters": { backgroundColor: "transparent", borderRight: "1px solid color-mix(in srgb, currentColor 15%, transparent)", color: "color-mix(in srgb, currentColor 70%, transparent)" },
           }),
         ],
       }),
@@ -88,38 +87,27 @@ function ReadOnlyCode({ code }: { code: string }) {
   return <div ref={hostRef} className="h-full w-full overflow-hidden bg-white dark:bg-canvas" />;
 }
 
-const SPEECH_CURSOR =
-  `url("data:image/svg+xml,${encodeURIComponent(
-    `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M12 3C7.03 3 3 6.58 3 11c0 1.84.7 3.53 1.88 4.88L3.5 20.5l4.98-1.32A10.1 10.1 0 0 0 12 19c4.97 0 9-3.58 9-8s-4.03-8-9-8Z" fill="#7c3aed" stroke="#ffffff" stroke-width="1.75" stroke-linejoin="round"/></svg>`,
-  )}") 4 20, crosshair`;
-
 // ArtifactApp renders an `app` (React TSX) artifact inside a sandboxed
 // iframe with a read-only CodeMirror code view, runtime error banner, and the
 // window.dory.storage postMessage bridge.
-export function ArtifactApp({ id, threadId, lead, actions, top }: { id: string; threadId?: string; lead?: ReactNode; actions?: ReactNode; top?: boolean }) {
-  const artifact = useArtifact(id);
+export function ArtifactApp({ a, id, threadId, lead, actions, titled, more, top, boxed }: ArtifactViewProps & { a: Artifact }) {
+  const folded = useFoldedTools(top);
   const dark = useIsDark();
+  const sans = useUiFont();
+  const mono = useTerminalFont();
   const [view, setView] = useState<"preview" | "code">("preview");
   const [reloadKey, setReloadKey] = useState(0);
   const [runtimeErr, setRuntimeErr] = useState<AppRuntimeError | null>(null);
   const [rendered, setRendered] = useState<{ key: string; html: string } | null>(null);
   const [loadErr, setLoadErr] = useState<string | null>(null);
-  const [commentMode, setCommentMode] = useState(false);
-  const [drag, setDrag] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
-  const [selection, setSelection] = useState<{ rect: { x: number; y: number; w: number; h: number }; anchor: DOMRect; summary: string } | null>(null);
-  const [commentBusy, setCommentBusy] = useState(false);
-  const [commentErr, setCommentErr] = useState<unknown>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const inspectSeq = useRef(0);
   const inspectPending = useRef(new Map<number, (summary: string) => void>());
 
-  const a = artifact.data;
-
   // Fetch the rendered HTML with session credentials, then mount it in a
   // sandboxed srcDoc iframe with <base href> so /api/artifact-libs/* resolves.
   useEffect(() => {
-    if (!a) return;
     let cancelled = false;
     setRuntimeErr(null);
     setLoadErr(null);
@@ -133,14 +121,15 @@ export function ArtifactApp({ id, threadId, lead, actions, top }: { id: string; 
       })
       .then((html) => {
         if (cancelled) return;
-        const base = `<base href="${window.location.origin}/">`;
-        setRendered({ key: nextKey, html: html.replace(/^<!doctype html>/i, `<!doctype html>${base}`) });
+        const base = `<base href="${window.location.origin}/"><style>:root:root{--font-sans:${sans};--font-mono:${mono}}</style>`;
+        // A function: the script may hold "$&", special in a replacement text.
+        setRendered({ key: nextKey, html: html.replace(/^<!doctype html>/i, () => `<!doctype html>${base}<script>${captureScript}</script><script>${marksScript}</script>`) });
       })
       .catch((err) => {
         if (!cancelled) setLoadErr(err instanceof Error ? err.message : String(err));
       });
     return () => { cancelled = true; };
-  }, [id, a?.revision, dark, reloadKey]);
+  }, [id, a.revision, dark, reloadKey, sans, mono]);
 
   // Listen for runtime errors and storage RPC requests from this iframe.
   useEffect(() => {
@@ -202,9 +191,6 @@ export function ArtifactApp({ id, threadId, lead, actions, top }: { id: string; 
     return () => window.removeEventListener("message", onMessage);
   }, [id]);
 
-  if (artifact.isPending) return <Notice loading />;
-  if (artifact.error || !a) return <div className="p-4"><ErrorText error={artifact.error ?? "No se pudo cargar el artefacto."} /></div>;
-
   const inspectRect = (rect: { x: number; y: number; w: number; h: number }): Promise<string> => {
     const win = iframeRef.current?.contentWindow;
     if (!win) return Promise.resolve("");
@@ -222,117 +208,57 @@ export function ArtifactApp({ id, threadId, lead, actions, top }: { id: string; 
     });
   };
 
-  const stopComment = () => {
-    setCommentMode(false);
-    setDrag(null);
-    setSelection(null);
-    setCommentErr(null);
+  // ask sends a request to the scripts Dory adds to the preview, and gives their
+  // answer, or null when it does not come.
+  const ask = (name: "Capture" | "Mark", ms: number, data?: object) => {
+    const win = iframeRef.current?.contentWindow;
+    if (!win) return Promise.resolve(null);
+    return new Promise<MessageEvent["data"] | null>((resolve) => {
+      const reqId = ++inspectSeq.current;
+      const done = (answer: MessageEvent["data"] | null) => {
+        window.clearTimeout(timer);
+        window.removeEventListener("message", onMessage);
+        resolve(answer);
+      };
+      const onMessage = ({ source, data: answer }: MessageEvent) => {
+        if (source === win && answer?.[`dory${name}Res`] === reqId) done(answer);
+      };
+      const timer = window.setTimeout(() => done(null), ms);
+      window.addEventListener("message", onMessage);
+      win.postMessage({ ...data, [`dory${name}Req`]: reqId }, "*");
+    });
+  };
+  // The picture of the preview as it is now, or null when it cannot be drawn.
+  const capture = async (): Promise<Blob | null> => {
+    const answer = await ask("Capture", 8000);
+    return answer?.image instanceof Blob ? answer.image : null;
+  };
+  const markAt = async (rect: NormalizedRect): Promise<AppPlace | null> => {
+    const mark = (await ask("Mark", 400, { rect }))?.mark;
+    return Array.isArray(mark?.path) && mark.rect ? mark : null;
+  };
+  const scroll = (e: ReactWheelEvent) => {
+    const step = e.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : 1;
+    const by = { left: e.deltaX * step, top: e.deltaY * step };
+    if (view === "code") return stageRef.current?.querySelector(".cm-scroller")?.scrollBy(by);
+    const box = iframeRef.current?.getBoundingClientRect();
+    if (box) iframeRef.current?.contentWindow?.postMessage({ doryScroll: { x: e.clientX - box.left, y: e.clientY - box.top, ...by } }, "*");
   };
 
-  const onOverlayDown = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0 || !stageRef.current) return;
-    e.currentTarget.setPointerCapture(e.pointerId);
-    const box = stageRef.current.getBoundingClientRect();
-    const x = Math.max(0, Math.min(box.width, e.clientX - box.left));
-    const y = Math.max(0, Math.min(box.height, e.clientY - box.top));
-    setSelection(null);
-    setCommentErr(null);
-    setDrag({ x0: x, y0: y, x1: x, y1: y });
+  const reload = { label: "Recargar", icon: <Icon icon={ArrowClockwise} className="size-4" />, run: () => setReloadKey((k) => k + 1) };
+  const changeView = {
+    label: view === "preview" ? "Ver código" : "Ver vista previa",
+    icon: <Icon icon={view === "preview" ? Code : Play} className="size-4" />,
+    run: () => setView(view === "preview" ? "code" : "preview"),
   };
-
-  const onOverlayMove = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (!drag || !stageRef.current) return;
-    const box = stageRef.current.getBoundingClientRect();
-    const x = Math.max(0, Math.min(box.width, e.clientX - box.left));
-    const y = Math.max(0, Math.min(box.height, e.clientY - box.top));
-    setDrag((d) => (d ? { ...d, x1: x, y1: y } : null));
-  };
-
-  const onOverlayUp = async () => {
-    if (!drag || !stageRef.current) return;
-    const box = stageRef.current.getBoundingClientRect();
-    const left = Math.min(drag.x0, drag.x1);
-    const topPx = Math.min(drag.y0, drag.y1);
-    const width = Math.abs(drag.x1 - drag.x0);
-    const height = Math.abs(drag.y1 - drag.y0);
-    setDrag(null);
-    if (width < 16 || height < 16 || box.width <= 0 || box.height <= 0) return;
-    const norm = {
-      x: left / box.width,
-      y: topPx / box.height,
-      w: width / box.width,
-      h: height / box.height,
-    };
-    const anchor = new DOMRect(box.left + left, box.top + topPx, width, height);
-    const summary = await inspectRect(norm);
-    setSelection({ rect: norm, anchor, summary });
-  };
-
-  const submitZone = async (mode: "send" | "add", text: string) => {
-    if (!threadId || !selection) return;
-    const body = text.trim();
-    if (!body) return;
-    setCommentBusy(true);
-    setCommentErr(null);
-    try {
-      const detail = selection.summary
-        ? `zona seleccionada (${selection.summary})`
-        : `zona seleccionada (${Math.round(selection.rect.x * 100)}%, ${Math.round(selection.rect.y * 100)}%)`;
-      const ref = artifactRefLine(a, detail);
-      if (mode === "add") {
-        addDraftQuote(threadId, {
-          id: uuid(),
-          text: selection.summary || `${a.title} · zona seleccionada`,
-          reply: body,
-          artifact: { id: a.id, title: a.title },
-        });
-      } else {
-        await api.send(threadId, `${ref}\n\n${body}`);
-      }
-      stopComment();
-    } catch (err) {
-      setCommentErr(err);
-    } finally {
-      setCommentBusy(false);
-    }
-  };
-
-  const selBox = drag
-    ? {
-        left: Math.min(drag.x0, drag.x1),
-        top: Math.min(drag.y0, drag.y1),
-        width: Math.abs(drag.x1 - drag.x0),
-        height: Math.abs(drag.y1 - drag.y0),
-      }
-    : null;
-
+  const tools = view === "preview" ? [reload, changeView] : [changeView];
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col">
-      <div className={`flex shrink-0 items-center gap-1.5 border-b border-slate-200 px-3 py-2 dark:border-border ${top ? "bg-white dark:bg-surface" : ""} ${top && hasWindowClose ? "sm:pr-28" : ""}`}>
-        {lead}
-        <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">{a.title}</h2>
-        <button
-          type="button"
-          className={iconButton}
-          title={view === "preview" ? "Ver código" : "Ver vista previa"}
-          aria-label={view === "preview" ? "Ver código" : "Ver vista previa"}
-          onClick={() => setView(view === "preview" ? "code" : "preview")}
-        >
-          {view === "preview" ? <Icon icon={Code} className="size-4" /> : <Icon icon={Play} className="size-4" />}
-        </button>
-        {view === "preview" && (
-          <button
-            type="button"
-            className={iconButton}
-            title="Recargar"
-            aria-label="Recargar"
-            onClick={() => setReloadKey((k) => k + 1)}
-          >
-            <Icon icon={ArrowClockwise} className="size-4" />
-          </button>
-        )}
-        {actions}
-      </div>
+      <ArtifactHeader a={a} lead={lead} actions={actions} titled={titled} top={top}
+        more={folded ? [...tools, ...(more ?? [])] : undefined}
+        tools={!folded && tools.map(({ label, icon, run }) => (
+          <button key={label} type="button" className={iconButton} title={label} aria-label={label} onClick={run}>{icon}</button>
+        ))} />
       {runtimeErr && view === "preview" && (
         <div className="flex shrink-0 items-start gap-2 border-b border-danger-border bg-danger-subtle px-3 py-2 text-xs text-danger-text">
           <Icon icon={WarningCircle} className="mt-0.5 size-4 shrink-0 text-danger-text" />
@@ -364,61 +290,12 @@ export function ArtifactApp({ id, threadId, lead, actions, top }: { id: string; 
             className="absolute inset-0 h-full w-full border-0 bg-transparent"
           />
         )}
-        {commentMode && view === "preview" && (
-          <div
-            onPointerDown={onOverlayDown}
-            onPointerMove={onOverlayMove}
-            onPointerUp={() => void onOverlayUp()}
-            style={{ cursor: SPEECH_CURSOR }}
-            className="absolute inset-0 z-20 select-none bg-slate-900/5 dark:bg-black/10"
-          >
-            {selBox && selBox.width > 2 && selBox.height > 2 && (
-              <div
-                style={{ left: selBox.left, top: selBox.top, width: selBox.width, height: selBox.height }}
-                className="pointer-events-none absolute rounded border-2 border-merged-border bg-merged-subtle"
-              />
-            )}
-          </div>
-        )}
-        {selection && (
-          <ZoneCommentBox
-            anchor={selection.anchor}
-            busy={commentBusy}
-            error={commentErr}
-            contextLine={selection.summary ? `${a.title} · ${selection.summary}` : `${a.title} · zona seleccionada`}
-            onSend={(t) => void submitZone("send", t)}
-            onAdd={(t) => void submitZone("add", t)}
-            onCancel={() => setSelection(null)}
-          />
-        )}
-        {!top && threadId && (
-          <ArtifactSidePill
-            threadId={threadId}
-            artifact={a}
-            placeholder="Mensaje sobre esta app…"
-            messageTitle="Escribir un mensaje sobre esta app"
-            onOpenMessage={stopComment}
-            above={
-              commentMode && !selection ? (
-                <p className="pointer-events-auto rounded-full bg-slate-900/90 px-3 py-1 text-xs text-white dark:bg-raised dark:text-text">
-                  Arrastra sobre la zona que quieres comentar
-                </p>
-              ) : null
-            }
-            actions={
-              <button
-                type="button"
-                aria-pressed={commentMode}
-                onClick={() => (commentMode ? stopComment() : setCommentMode(true))}
-                title={commentMode ? "Dejar de comentar" : "Comentar una zona de la app"}
-                className={`${artifactSidePillButton} ${commentMode ? "bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300" : artifactSidePillIdle}`}
-              >
-                <Icon icon={ChatCircle} weight={commentMode ? "fill" : "regular"} className="size-4" />
-                <span>Comentar</span>
-              </button>
-            }
-          />
-        )}
+        <ArtifactAppComments key={view} artifact={a} stage={stageRef}
+          preview={view === "preview" ? { inspect: inspectRect, capture, mark: markAt } : undefined} onScroll={scroll} />
+        {!a.archived_at && (view === "preview"
+          ? <AppMarks artifact={a.id} frame={iframeRef} />
+          : <CodeMarks artifact={a.id} code={a.body} stage={stageRef} />)}
+        {!boxed && threadId && !a.archived_at && <ArtifactSidePill />}
       </div>
     </div>
   );

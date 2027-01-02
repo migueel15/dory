@@ -85,7 +85,7 @@ export function MessageDetail({
         <button
           type="button"
           onClick={() => void refetch()}
-          className="rounded border border-danger-border px-1.5 py-0.5 font-medium hover:bg-danger-subtle dark:hover:bg-red-950/40"
+          className="rounded border border-danger-border px-1.5 py-0.5 font-medium hover:bg-danger-subtle"
         >
           Reintentar
         </button>

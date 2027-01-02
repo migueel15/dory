@@ -8,7 +8,7 @@ import { ApiError,api,type GithubIssue,type GithubPull } from "../../api/client"
 import { useGithubWatch } from "../../api/live";
 import { useGithubClosed,useGithubOverview } from "../../api/queries/github";
 import { qk } from "../../api/queries/keys";
-import { Arrow,Card,ErrorText,FilterBar,SearchInput,Segmented,Select,pill } from "../../components/ui";
+import { Arrow,Card,ErrorText,FilterBar,SearchInput,Segmented,Select,menuInset,pill } from "../../components/ui";
 import { storage,storageKeys } from "../../lib/storage";
 import { windowCloseInset } from "../../lib/window-close";
 import { DefineIssueDialog } from "../../pages/define-issue";
@@ -142,7 +142,7 @@ export function Github() {
   return (
     <div className="space-y-4">
       {resolving && <DefineIssueDialog resolve repo={resolving.repo} number={resolving.number} onClose={() => setResolving(null)} />}
-      <div className={`flex flex-wrap items-center justify-between gap-3 ${windowCloseInset}`}>
+      <div className={`flex items-center justify-between gap-3 sm:flex-wrap ${menuInset} ${windowCloseInset}`}>
         <div className="flex min-w-0 items-baseline gap-2">
           <h1 className="text-xl font-bold">GitHub</h1>
           <span className="truncate text-sm text-slate-500 dark:text-muted">
@@ -172,7 +172,7 @@ export function Github() {
             const count = candidates.filter((x) => f.test(x as GithubPull & GithubIssue, me)).length;
             return (
               <button key={f.id} type="button" aria-pressed={on} disabled={needsMe} onClick={() => setFilter(on ? "" : f.id)}
-                className={`flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium disabled:opacity-40 ${on ? "bg-blue-50 text-blue-700 dark:bg-accent-subtle dark:text-accent-text" : "text-slate-600 hover:bg-slate-50 dark:text-text-secondary dark:hover:bg-raised"}`}>
+                className={`flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium disabled:opacity-40 ${on ? "bg-accent-subtle text-accent-text" : "text-slate-600 hover:bg-slate-50 dark:text-text-secondary dark:hover:bg-raised"}`}>
                 {f.label}
                 {!loading && !needsMe && <span className="rounded-md bg-current/5 px-1.5 text-xs tabular-nums">{count}</span>}
               </button>
@@ -186,9 +186,9 @@ export function Github() {
             <div key={p.url} style={depth ? { marginLeft: `${Math.min(depth, 4) * 1.25}rem` } : undefined} className={depth ? "border-l-2 border-merged-border pl-2" : undefined}>
             <Row item={p} kind="pulls" meta={<>
               {label && <Tip text="Pull requests encadenadas: la base de cada una es la rama de la anterior"><span className="rounded-full bg-merged-subtle px-2 py-0.5 font-medium text-merged-text">{label}</span></Tip>}
-              <Meta icon={icons.branch} title={`${p.head_ref} → ${p.base_ref}`}><span className="max-w-40 truncate font-mono">{p.head_ref}</span></Meta>
+              <Meta icon={icons.branch} title={`${p.head_ref} → ${p.base_ref}`}><span className="max-w-40 truncate">{p.head_ref}</span></Meta>
               <Meta icon={icons.file} title={`${p.changed_files} ficheros cambiados`}>{p.changed_files}</Meta>
-              <Tip text="Líneas añadidas y borradas"><span className="font-mono"><span className="text-success-text">+{p.additions}</span> <span className="text-danger-text">−{p.deletions}</span></span></Tip>
+              <Tip text="Líneas añadidas y borradas"><span className="tabular-nums"><span className="text-success-text">+{p.additions}</span> <span className="text-danger-text">−{p.deletions}</span></span></Tip>
               {p.milestone && <Meta icon={icons.flag} title="Milestone">{p.milestone}</Meta>}
             </>}>
               {p.state === "OPEN" ? <PullStatus pull={p} /> : <ClosedChip item={p} />}{linked(p.repo, "Issue", p.issues)}

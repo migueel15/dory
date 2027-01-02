@@ -1,8 +1,9 @@
 import { ArrowSquareOut,DotsThree,FolderOpen,GithubLogo,PencilSimple,Plus } from "@phosphor-icons/react";
+import { useAnchor } from "../lib/anchor";
 import { Icon } from "../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link,useParams } from "@tanstack/react-router";
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { repoName,type Project,type Repository } from "../api/client";
 import { useKanban,useRepositoryLocations,useProjectLocations } from "../api/queries/hooks";
 import { qk } from "../api/queries/keys";
@@ -10,7 +11,7 @@ import { useArchiveProject,useCreateRepository,useOpenFolder,useProject,useProje
 import { askConfirm } from "../components/confirm";
 import { ProjectEdit } from "../components/project-edit";
 import { ProjectIcon } from "../components/project-icon";
-import { Arrow,Button,Card,ErrorText,Input,Modal,Select,pill } from "../components/ui";
+import { Arrow,Button,Card,ErrorText,Input,Modal,Select,menuInset,pill,popupRow } from "../components/ui";
 import { DictationField } from "../features/composer/dictation-field";
 import { useDictationInProgress } from "../features/composer/local-dictation";
 import { useOutside } from "../features/composer/model-picker";
@@ -39,6 +40,8 @@ export function ProjectDetail() {
   const [remote, setRemote] = useState("");
   const [menu, setMenu] = useState(false);
   const menuBox = useOutside(menu, () => setMenu(false));
+  const menuPanel = useRef<HTMLDivElement>(null);
+  useAnchor({ open: menu, trigger: menuBox, panel: menuPanel, at: "bottom-left", gap: 4 });
   const add = useCreateRepository(id, remote.trim(), {
     onSuccess: () => { setRemote(""); qc.invalidateQueries({ queryKey: qk.repositories() }); }
   });
@@ -46,10 +49,10 @@ export function ProjectDetail() {
     onSuccess: () => { qc.invalidateQueries({ queryKey: qk.projects() }); history.back(); }
   });
   const p = project.data;
-  const item = "block w-full rounded-md px-2 py-1.5 text-left text-sm hover:bg-slate-100 max-sm:min-h-11 dark:hover:bg-raised";
+  const item = popupRow;
   return (
     <div className="mx-auto max-w-3xl space-y-4">
-      <Link to="/projects" className={pill}><Arrow back /> Proyectos</Link>
+      <div className={`flex items-center ${menuInset}`}><Link to="/projects" className={pill}><Arrow back /> Proyectos</Link></div>
       <ErrorText error={project.error ?? repos.error ?? archive.error} />
       {p && <>
         <header className="flex items-center gap-3">
@@ -63,7 +66,7 @@ export function ProjectDetail() {
           </div>
           <div ref={menuBox} className="relative">
             <Button variant="ghost" aria-label="Más acciones" aria-expanded={menu} onClick={() => setMenu(!menu)}><Icon icon={DotsThree} className="size-4" /></Button>
-            {menu && <div className="notif-in absolute right-0 top-full z-30 mt-1 w-48 rounded-lg border border-slate-200 bg-white p-1 shadow-xl dark:border-border dark:bg-surface">
+            {menu && <div ref={menuPanel} className="popup notif-in fixed z-30 w-48 p-1">
               <button type="button" className={item} onClick={() => { setProject(p.id); setMenu(false); }}>Seleccionar proyecto</button>
               <button type="button" className={`${item} text-danger-text`} onClick={() => { setMenu(false); askConfirm("¿Archivar el proyecto?", "Archivar").then((ok) => ok && archive.mutate()); }}>Archivar</button>
             </div>}
@@ -121,7 +124,7 @@ function RepoRow({ repo }: { repo: Repository }) {
     <div className="flex items-center gap-3">
       <Icon icon={GithubLogo} className="size-5 shrink-0" />
       <div className="min-w-0 flex-1">
-        <h2 className="truncate font-mono text-sm font-semibold" title={repo.remote_url}>{name}</h2>
+        <h2 className="truncate text-sm font-semibold" title={repo.remote_url}>{name}</h2>
         <p className="text-xs text-slate-500 dark:text-muted">Rama principal: {repo.default_branch}</p>
       </div>
       {repo.remote_url.includes("github.com") && <a href={`https://github.com/${name}`} target="_blank" rel="noreferrer" className={pill}>Abrir en GitHub <Icon icon={ArrowSquareOut} className="size-3.5" /></a>}
@@ -161,7 +164,7 @@ function Environments({ project, repo, hideRepo }: { project: string; repo?: Rep
       <ErrorText error={folders.error ?? locations.error ?? paths.error ?? openFolder.error} />
       {linked.map((e) => (
         <div key={e.id} className="flex items-center gap-3 border-t border-slate-200 py-2 first-of-type:border-t-0 dark:border-border">
-          <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${e.online ? "bg-success" : "bg-slate-300 dark:bg-slate-600"}`} />
+          <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${e.online ? "bg-success" : "bg-slate-300 dark:bg-muted/50"}`} />
           <div className="min-w-0 flex-1">
             <p className="text-sm">{e.name}<span className="text-xs text-slate-500 dark:text-muted">{e.id === "local" ? " · este entorno" : e.online ? " · conectado" : " · desconectado"}</span></p>
             <p className="truncate font-mono text-xs text-slate-500 dark:text-muted" title={pathOf(e)}>{pathOf(e)}</p>

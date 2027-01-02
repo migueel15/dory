@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from "react";
+import { speechCursor } from "../../lib/palette";
 import { containBox, selectionToNormalized, type NormalizedRect, type PixelRect, type Size } from "../../lib/zone-capture";
 import { ZoneCommentBox } from "./zone-comment-box";
 
@@ -35,20 +36,17 @@ export type ZoneCommentLayerProps = {
 
 const MIN_SELECTION_PX = 16;
 
-// Speech-bubble cursor (ChatCircle-inspired SVG) with hotspot at the tail tip.
-const SPEECH_CURSOR =
-  `url("data:image/svg+xml,${encodeURIComponent(
-    `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M12 3C7.03 3 3 6.58 3 11c0 1.84.7 3.53 1.88 4.88L3.5 20.5l4.98-1.32A10.1 10.1 0 0 0 12 19c4.97 0 9-3.58 9-8s-4.03-8-9-8Z" fill="#7c3aed" stroke="#ffffff" stroke-width="1.75" stroke-linejoin="round"/></svg>`,
-  )}") 4 20, crosshair`;
+// An app describes a selection with its text, and captures it if it can.
+type TextLayerProps = Omit<ZoneCommentLayerProps, "capture" | "onSubmit"> & {
+  describe: (rect: NormalizedRect, bounds: DOMRect) => string | Promise<string>;
+  onQuote: (mode: "send" | "add", text: string, reply: string, rect: NormalizedRect) => Promise<void>;
+  // The layer covers an app that scrolls by itself, so it hands over the wheel.
+  onWheel?: (e: ReactWheelEvent) => void;
+};
 
-export function ZoneCommentLayer({
-  active,
-  contentSize,
-  sourceLabel,
-  capture,
-  onSubmit,
-  onCancel,
-}: ZoneCommentLayerProps) {
+export function ZoneCommentLayer(props: ZoneCommentLayerProps | TextLayerProps) {
+  const { active, contentSize, sourceLabel, onCancel } = props;
+  const [excerpt, setExcerpt] = useState<{ rect: NormalizedRect; text?: string }>();
   const layerRef = useRef<HTMLDivElement>(null);
   const [layerSize, setLayerSize] = useState<Size>({ w: 0, h: 0 });
   const [drag, setDrag] = useState<{ startX: number; startY: number; curX: number; curY: number } | null>(null);
@@ -89,6 +87,8 @@ export function ZoneCommentLayer({
     if (!active) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.isComposing || e.defaultPrevented) return;
+      // The box of a comment already added closes itself.
+      if (!selection && e.target instanceof Element && e.target.closest("[data-zone-comment-ui]")) return;
       e.preventDefault();
       e.stopPropagation();
       if (selection) {
@@ -200,6 +200,16 @@ export function ZoneCommentLayer({
     const norm = selectionToNormalized({ x: x1, y: y1, w, h }, layerSize, contentSize);
     if (!norm) return;
     setSelection(norm);
+    if ("describe" in props) {
+      // Inspect once on release. A late iframe reply must not replace the
+      // description of a newer selection.
+      const bounds = e.currentTarget.getBoundingClientRect();
+      const box = new DOMRect(bounds.left + x1, bounds.top + y1, w, h);
+      setExcerpt({ rect: norm });
+      void Promise.resolve(props.describe(norm, box)).then((text) => {
+        setExcerpt((current) => current?.rect === norm ? { rect: norm, text } : current);
+      });
+    }
   };
 
   const handleAction = async (mode: "send" | "add", comment: string) => {
@@ -207,8 +217,12 @@ export function ZoneCommentLayer({
     setBusy(true);
     setError(null);
     try {
-      const result = await capture(selection);
-      await onSubmit({ mode, comment, rect: selection, capture: result });
+      if ("capture" in props) {
+        const result = await props.capture(selection);
+        await props.onSubmit({ mode, comment, rect: selection, capture: result });
+      } else if (excerpt?.text) {
+        await props.onQuote(mode, excerpt.text, comment, selection);
+      }
       setSelection(null);
       setAnchor(null);
       if (mode === "send") onCancel();
@@ -223,14 +237,18 @@ export function ZoneCommentLayer({
     <div
       ref={layerRef}
       data-zone-comment-layer
-      style={{ cursor: SPEECH_CURSOR }}
+      data-no-swipe
+      style={{ cursor: speechCursor() }}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={finishDrag}
-      onPointerCancel={finishDrag}
+      onPointerCancel={() => setDrag(null)}
       onMouseDown={(e) => e.stopPropagation()}
       onClick={(e) => e.stopPropagation()}
-      onWheel={(e) => e.stopPropagation()}
+      onWheel={(e) => {
+        e.stopPropagation();
+        if ("onWheel" in props && !selection && !drag) props.onWheel?.(e);
+      }}
       onContextMenu={(e) => e.preventDefault()}
       className="absolute inset-0 z-30 select-none touch-none"
     >
@@ -242,7 +260,7 @@ export function ZoneCommentLayer({
             width: `${displayRect.w}px`,
             height: `${displayRect.h}px`,
           }}
-          className="pointer-events-none absolute rounded-sm border-2 border-dashed border-merged-border bg-merged-subtle shadow-[0_0_0_1px_rgba(255,255,255,0.85)]"
+          className="pointer-events-none absolute rounded-sm border-2 border-dashed border-merged bg-merged/15 shadow-[0_0_0_1px_var(--color-white)]"
         >
           <span
             aria-hidden="true"
@@ -251,10 +269,10 @@ export function ZoneCommentLayer({
         </div>
       )}
 
-      {selection && anchor && (
+      {selection && anchor && ("capture" in props || excerpt?.text) && (
         <ZoneCommentBox
           anchor={anchor}
-          contextLine={sourceLabel}
+          contextLine={excerpt?.text ? `${sourceLabel} · ${excerpt.text}` : sourceLabel}
           busy={busy}
           error={error}
           onSend={(comment) => void handleAction("send", comment)}

@@ -67,7 +67,7 @@ export function AutomationCard({ a, names, onEdit, bare }: { a: Automation; name
         {" · "}{details.join(" · ")}
       </p>
       {a.status_reason && <p className={muted}>{a.status_reason}</p>}
-      {(a.problem || a.delivery === "unavailable") && <p role="alert" className="break-words text-xs text-amber-700 dark:text-amber-400">{a.problem || "Ahora mismo no puede recibir eventos."}</p>}
+      {(a.problem || a.delivery === "unavailable") && <p role="alert" className="break-words text-xs text-warning-text">{a.problem || "Ahora mismo no puede recibir eventos."}</p>}
       {test.isSuccess && <p role="status" className="text-xs text-slate-600 dark:text-muted">Prueba lanzada. Mira el historial.</p>}
       <ErrorText error={toggle.error ?? test.error ?? remove.error} />
       {history && <Runs id={a.id} />}

@@ -1,16 +1,19 @@
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { api } from "../../api/client";
 import { uuid } from "../../components/ui";
+import { paletteColor } from "../../lib/palette";
 import { events, type PdfUploadStatus } from "../../lib/store";
-import { showPanelTab } from "../thread/side-panel";
+import { showArtifactTab } from "../thread/side-panel";
 
 let pdfjsPromise: Promise<typeof import("pdfjs-dist")> | null = null;
 
 export async function loadPdfJs() {
   if (!pdfjsPromise) {
+    // The WebView can lack Uint8Array.toHex even on recent Android versions.
+    // Use the matching compatibility builds in both JS contexts.
     pdfjsPromise = Promise.all([
-      import("pdfjs-dist"),
-      import("pdfjs-dist/build/pdf.worker.min.mjs?url"),
+      import("pdfjs-dist/legacy/build/pdf.mjs"),
+      import("pdfjs-dist/legacy/build/pdf.worker.min.mjs?url"),
     ]).then(([pdfjs, worker]) => {
       pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
       return pdfjs;
@@ -90,7 +93,7 @@ export async function uploadPdfArtifact(opts: {
       await api.artifacts.link(threadId, existing.id);
       const pages = (existing.metadata as { pages?: number } | undefined)?.pages;
       emit({ phase: "done", pages, extractedPages: pages, artifactId: existing.id });
-      showPanelTab(threadId, "artifacts", { artifact: existing.id, full: false, page: 1, visiblePages: [1] });
+      showArtifactTab(threadId, existing.id, { page: 1, visiblePages: [1] });
       return existing.id;
     }
     const buf = await file.arrayBuffer();
@@ -108,7 +111,7 @@ export async function uploadPdfArtifact(opts: {
       metadata: { blob, size, file_name: file.name, pages },
     });
     emit({ phase: "done", pages, extractedPages: pages, artifactId: created.id });
-    showPanelTab(threadId, "artifacts", { artifact: created.id, full: false, page: 1, visiblePages: [1] });
+    showArtifactTab(threadId, created.id, { page: 1, visiblePages: [1] });
     return created.id;
   } catch (err) {
     emit({ phase: "error", error: err instanceof Error ? err.message : String(err) });
@@ -124,7 +127,7 @@ export async function renderPdfPageToPng(doc: PDFDocumentProxy, pageNum: number,
   canvas.height = Math.ceil(viewport.height);
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("No se pudo crear el contexto 2D");
-  ctx.fillStyle = "#ffffff";
+  ctx.fillStyle = paletteColor("--color-white");
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   await page.render({ canvasContext: ctx, canvas, viewport }).promise;
   const blob = await new Promise<Blob>((resolve, reject) => {

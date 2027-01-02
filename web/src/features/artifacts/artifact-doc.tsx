@@ -1,35 +1,29 @@
 import { askPrompt } from "../../components/confirm";
 import { consent, importImage, localImage, readImage, remoteImage } from "../../lib/image-source";
 import { DocumentImage } from "./document-image";
-import { ClockCounterClockwise,MagnifyingGlass,X } from "@phosphor-icons/react";
+import { ClockCounterClockwise,Crosshair,Image,MagnifyingGlass,X } from "@phosphor-icons/react";
 import { Icon } from "../../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
 import { EditorContent } from "@tiptap/react";
-import { useEffect,useState,type ReactNode } from "react";
+import { useEffect,useState } from "react";
 import { api,type Artifact } from "../../api/client";
 import type { ArtifactVersionSummary } from "../../api/types.gen";
-import { useArtifact,useArtifactDiff,useArtifactVersions } from "../../api/queries/artifacts";
-import { useCall,useProjects } from "../../api/queries/hooks";
+import { useArtifactDiff,useArtifactVersions } from "../../api/queries/artifacts";
 import { qk } from "../../api/queries/keys";
 import { DocSearchBar,FollowButton,syncLabel,useDocEditor,useDocSearch,useFollowing } from "../../components/doc-editor";
-import { Button,ErrorText,prose } from "../../components/ui";
-import { hasWindowClose } from "../../lib/window-close";
+import { ErrorText,iconButton,prose } from "../../components/ui";
+import { useArtifactActions } from "./artifact-actions";
+import { ArtifactSidePill } from "./artifact-side-pill";
+import { ArtifactDocComments } from "./artifact-doc-comments";
+import { DocMarks } from "./artifact-marks";
+import { useFoldedTools } from "../thread/panel-bar";
+import { ArtifactHeader,floatingRoom,type ArtifactViewProps } from "./artifact-header";
 
-type Props = { threadId?: string; id: string; lead?: ReactNode; actions?: ReactNode; bottom?: string; top?: boolean };
-
-// ArtifactDoc shows one artifact with its title, project and editor. lead and
-// actions are what the surrounding view adds to the header; bottom leaves room
-// under the text for what floats over it; top says the header sits at the top of
-// the window, where its buttons go.
-export function ArtifactDoc(props: Props) {
-  const artifact = useArtifact(props.id);
-  if (artifact.error) return <div className="space-y-2 p-4">{props.lead}<ErrorText error={artifact.error} /></div>;
-  return artifact.data ? <Loaded key={props.id} a={artifact.data} {...props} /> : null;
-}
-
-function Loaded({ threadId, a, lead, actions, bottom = "", top }: Props & { a: Artifact }) {
+// ArtifactDoc shows a Markdown document: its header and the editor.
+export function ArtifactDoc({ threadId, a, lead, actions, titled, more, top, boxed }: ArtifactViewProps & { a: Artifact }) {
   const qc = useQueryClient();
-  const projects = useProjects();
+  const folded = useFoldedTools(top);
+  const { active: commenting } = useArtifactActions();
   const [following, setFollow] = useFollowing();
   const [historyOpen, setHistoryOpen] = useState(false);
   const archived = !!a.archived_at;
@@ -79,66 +73,65 @@ function Loaded({ threadId, a, lead, actions, bottom = "", top }: Props & { a: A
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [search]);
-  const rename = useCall(async (title: string) => keep(await api.artifacts.rename(a.id, title)));
-  const restore = useCall(async () => keep(await api.artifacts.restore(a.id)));
-  const project = projects.data?.find((p) => p.id === a.project_id);
+  const insertImage = async () => {
+    const src = await askPrompt(threadId ? "Ruta de imagen del proyecto o URL HTTPS" : "URL HTTPS de la imagen", "", "Importar");
+    if (src) void insertImages([src]);
+  };
+  const history = () => setHistoryOpen(true);
+  const follow = () => setFollow(!following);
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className={`flex shrink-0 flex-wrap items-center gap-2 border-b border-slate-200 px-3 py-1.5 text-xs text-slate-500 dark:border-border dark:text-muted ${top && hasWindowClose ? "sm:pr-28" : ""}`}>
-        {lead}
-        <input key={a.title} defaultValue={a.title} disabled={archived} aria-label="Título del artefacto" placeholder="Sin título"
-          onFocus={(e) => { if (e.currentTarget.value === "Sin título") e.currentTarget.select(); }}
-          onBlur={(e) => { const title = e.target.value.trim(); if (title && title !== a.title) rename.mutate(title); else e.target.value = a.title; }}
-          onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
-          className="min-w-32 flex-1 truncate rounded bg-transparent px-1.5 py-0.5 text-sm font-semibold text-slate-900 outline-none transition-colors hover:bg-slate-100 focus:bg-slate-100 focus:ring-1 focus:ring-slate-300 dark:text-text dark:hover:bg-raised dark:focus:bg-raised dark:focus:ring-border-strong" />
-        <span>{project?.name ?? (a.project_id ? "Proyecto" : "General")}</span>
-        <span aria-live="polite">{syncLabel(doc.state)}</span>
-        <button type="button" onClick={search.openSearch} title="Buscar en el documento (Ctrl+F)" aria-label="Buscar en el documento"
-          className={`flex items-center gap-1 rounded-md px-1.5 py-0.5 ${search.open ? "bg-accent/15 text-accent-text" : "hover:bg-slate-200/70 dark:hover:bg-raised"}`}>
-          <Icon icon={MagnifyingGlass} className="size-3.5" />
-        </button>
-        <button type="button" onClick={() => setHistoryOpen(true)} title="Historial de versiones" aria-label="Historial de versiones"
-          className="flex items-center gap-1 rounded-md px-1.5 py-0.5 tabular-nums hover:bg-slate-200/70 dark:hover:bg-raised">
-          <Icon icon={ClockCounterClockwise} className="size-3.5" />v{a.revision}
-        </button>
-        {!archived && <button type="button" className="rounded px-2 py-1 hover:bg-slate-100 dark:hover:bg-raised" onClick={async () => {
-          const src = await askPrompt(threadId ? "Ruta de imagen del proyecto o URL HTTPS" : "URL HTTPS de la imagen", "", "Importar");
-          if (src) void insertImages([src]);
-        }}>Insertar imagen</button>}
-        <FollowButton following={following} onChange={setFollow} />
-        {actions}
-      </div>
-      {archived && (
-        <p className="m-3 mb-0 flex items-center gap-3 rounded-md bg-warning-subtle px-3 py-2 text-xs text-warning-text">
-          En la papelera.<Button className="text-xs" onClick={() => restore.mutate()} disabled={restore.isPending}>Restaurar</Button>
-        </p>
-      )}
+      <ArtifactHeader a={a} lead={lead} actions={actions} titled={titled} top={top} state={syncLabel(doc.state)}
+        more={folded ? [
+          { label: "Buscar en el documento", icon: <Icon icon={MagnifyingGlass} className="size-4" />, run: search.openSearch },
+          ...(!archived ? [{ label: "Insertar imagen", icon: <Icon icon={Image} className="size-4" />, run: insertImage }] : []),
+          { label: following ? "Dejar de seguir al agente" : "Seguir al agente", icon: <Icon icon={Crosshair} className="size-4" />, run: follow },
+          { label: `Historial de versiones · v${a.revision}`, icon: <Icon icon={ClockCounterClockwise} className="size-4" />, run: history },
+          ...(more ?? []),
+        ] : undefined}
+        tools={!folded && <>
+          <button type="button" onClick={search.openSearch} title="Buscar en el documento (Ctrl+F)" aria-label="Buscar en el documento" aria-pressed={search.open}
+            className={`${iconButton} ${search.open ? "!bg-accent-subtle !text-accent-text" : ""}`}>
+            <Icon icon={MagnifyingGlass} className="size-4" />
+          </button>
+          {!archived && <button type="button" title="Insertar imagen" aria-label="Insertar imagen" className={iconButton} onClick={insertImage}><Icon icon={Image} className="size-4" /></button>}
+          <FollowButton following={following} onChange={setFollow} icon />
+          <button type="button" onClick={history} title="Historial de versiones" aria-label={`Historial de versiones, v${a.revision}`}
+            className={`${iconButton} gap-1 px-1.5 text-xs tabular-nums`}>
+            <Icon icon={ClockCounterClockwise} className="size-4" />v{a.revision}
+          </button>
+        </>} />
       {doc.notice && (
         <p className="m-3 mb-0 flex flex-wrap items-center gap-2 rounded-md bg-warning-subtle px-3 py-2 text-xs text-warning-text">
           {doc.notice}<button type="button" className="underline" onClick={doc.dismiss}>Entendido</button>
         </p>
       )}
-      <div data-scroller className={`relative min-h-0 flex-1 overflow-y-auto ${bottom}`}>
-        <DocSearchBar search={search} />
-        <div className="relative mx-auto w-full max-w-[55.2rem]">
-          {doc.empty && <p className="pointer-events-none absolute left-5 top-4 text-sm text-slate-400 dark:text-muted">Documento vacío. Escribe o pide al agente que lo escriba.</p>}
-          {imageError && <p role="alert" className="px-5 text-sm text-danger-text">{imageError}</p>}
-          <EditorContent onPasteCapture={e => {
-            const files = Array.from(e.clipboardData.files).filter(f => f.type.startsWith("image/"));
-            if (archived || !files.length) return;
-            e.preventDefault(); e.stopPropagation();
-            void insertImages(files);
-          }} onDragOverCapture={e => { if (e.dataTransfer.types.includes("Files")) e.preventDefault(); }}
-          onDropCapture={e => {
-            const files = Array.from(e.dataTransfer.files).filter(f => f.type.startsWith("image/"));
-            if (!files.length) return;
-            e.preventDefault(); e.stopPropagation();
-            const pos = doc.editor?.view.posAtCoords({ left: e.clientX, top: e.clientY });
-            if (pos && !archived) doc.editor?.commands.setTextSelection(pos.pos);
-            void insertImages(files);
-          }} editor={doc.editor} data-doc-editor data-artifact-id={a.id} data-artifact-title={a.title} data-panel-focus className={`${prose} plan-editor px-5 py-4`} />
+      <div data-keyboard={boxed ? "dock" : undefined} className="relative min-h-0 flex-1">
+        <div data-scroller className={`relative h-full overflow-y-auto ${boxed ? floatingRoom : "pb-16"}`}>
+          <DocSearchBar search={search} />
+          <div className="relative mx-auto w-full max-w-[55.2rem]">
+            {doc.empty && <p className="pointer-events-none absolute left-5 top-4 text-sm text-slate-400 dark:text-muted">Documento vacío. Escribe o pide al agente que lo escriba.</p>}
+            {imageError && <p role="alert" className="px-5 text-sm text-danger-text">{imageError}</p>}
+            <EditorContent onPasteCapture={e => {
+              const files = Array.from(e.clipboardData.files).filter(f => f.type.startsWith("image/"));
+              if (archived || !files.length) return;
+              e.preventDefault(); e.stopPropagation();
+              void insertImages(files);
+            }} onDragOverCapture={e => { if (e.dataTransfer.types.includes("Files")) e.preventDefault(); }}
+            onDropCapture={e => {
+              const files = Array.from(e.dataTransfer.files).filter(f => f.type.startsWith("image/"));
+              if (!files.length) return;
+              e.preventDefault(); e.stopPropagation();
+              const pos = doc.editor?.view.posAtCoords({ left: e.clientX, top: e.clientY });
+              if (pos && !archived) doc.editor?.commands.setTextSelection(pos.pos);
+              void insertImages(files);
+            }} editor={doc.editor} data-doc-editor data-artifact-id={a.id} data-artifact-title={a.title} data-panel-focus className={`${prose} plan-editor px-5 py-4`} />
+            {commenting && !archived && doc.editor && <ArtifactDocComments artifact={a} editor={doc.editor} />}
+            {!archived && doc.editor && <DocMarks artifact={a.id} editor={doc.editor} />}
+          </div>
+          <div className="px-5 pb-3"><ErrorText error={doc.error} /></div>
         </div>
-        <div className="px-5 pb-3"><ErrorText error={doc.error ?? rename.error ?? restore.error} /></div>
+        {!boxed && threadId && !a.archived_at && <ArtifactSidePill />}
       </div>
       {historyOpen && <ArtifactHistoryModal id={a.id} title={a.title} onClose={() => setHistoryOpen(false)} />}
     </div>
@@ -165,10 +158,10 @@ function ArtifactHistoryModal({ id, title, onClose }: { id: string; title: strin
   }, [onClose]);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[1px]" onClick={onClose}>
+    <div className="safe-area fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[1px]" onClick={onClose}>
       <div role="dialog" aria-modal="true" aria-label="Historial de versiones"
         onClick={(e) => e.stopPropagation()}
-        className="flex h-[min(78vh,42rem)] w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl dark:border-border dark:bg-surface">
+        className="flex h-[min(78vh,42rem)] w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl dark:border-border-strong dark:bg-surface">
         <div className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-200 px-4 py-3 dark:border-border">
           <div className="flex min-w-0 items-center gap-2">
             <Icon icon={ClockCounterClockwise} className="size-4 shrink-0 text-slate-500 dark:text-muted" />
@@ -192,7 +185,7 @@ function ArtifactHistoryModal({ id, title, onClose }: { id: string; title: strin
               const isSelected = v.revision === activeRev;
               return (
                 <button key={v.revision} type="button" onClick={() => setSelected(v.revision)}
-                  className={`mb-1 flex w-full flex-col gap-1 rounded-lg px-2.5 py-2 text-left text-xs transition-colors ${isSelected ? "bg-accent/15 text-slate-900 dark:text-text" : "text-slate-600 hover:bg-slate-100 dark:text-muted dark:hover:bg-raised"}`}>
+                  className={`mb-1 flex w-full flex-col gap-1 rounded-lg px-2.5 py-2 text-left text-xs transition-colors ${isSelected ? "bg-accent-mark/15 text-slate-900 dark:text-text" : "text-slate-600 hover:bg-slate-100 dark:text-muted dark:hover:bg-raised"}`}>
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-semibold tabular-nums">v{v.revision}</span>
                     <span className="rounded bg-slate-200/70 px-1.5 py-0.5 text-[10px] font-medium text-slate-700 dark:bg-raised dark:text-muted">
@@ -201,7 +194,7 @@ function ArtifactHistoryModal({ id, title, onClose }: { id: string; title: strin
                   </div>
                   <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-muted">
                     <span>{formatVersionTime(v.created_at)}</span>
-                    <span className="flex items-center gap-1.5 font-mono tabular-nums">
+                    <span className="flex items-center gap-1.5 tabular-nums">
                       {v.added > 0 && <span className="text-success-text">+{v.added}</span>}
                       {v.removed > 0 && <span className="text-danger-text">-{v.removed}</span>}
                       {v.added === 0 && v.removed === 0 && <span>0</span>}
@@ -220,7 +213,7 @@ function ArtifactHistoryModal({ id, title, onClose }: { id: string; title: strin
                   <span className="font-medium text-slate-700 dark:text-text">
                     {diff.data.from > 0 ? `v${diff.data.from} → v${diff.data.to}` : `v${diff.data.to} (versión inicial)`}
                   </span>
-                  <span className="flex items-center gap-2 font-mono tabular-nums">
+                  <span className="flex items-center gap-2 tabular-nums">
                     <span className="text-success-text">+{diff.data.added}</span>
                     <span className="text-danger-text">-{diff.data.removed}</span>
                   </span>

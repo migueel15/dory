@@ -262,7 +262,7 @@ export const FileTree = memo(function FileTree({
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
             placeholder="Filtrar archivos..."
-            className="w-full rounded bg-slate-100 py-1 pl-7 pr-6 text-xs text-slate-800 outline-none placeholder:text-slate-400 focus:ring-1 focus:ring-accent dark:bg-raised dark:text-text dark:placeholder:text-muted"
+            className="w-full rounded bg-slate-100 py-1 pl-7 pr-6 text-xs text-slate-800 outline-none placeholder:text-slate-400 focus:ring-1 focus:ring-accent-mark dark:bg-raised dark:text-text dark:placeholder:text-muted"
           />
           {filter && (
             <button
@@ -315,7 +315,7 @@ export const FileTree = memo(function FileTree({
       {/* Body */}
       <div
         ref={treeScrollRef}
-        className={`flex-1 overflow-y-auto py-1 ${dropDir === "" ? "bg-accent/5 ring-1 ring-inset ring-accent/40" : ""}`}
+        className={`flex-1 overflow-y-auto py-1 ${dropDir === "" ? "bg-accent-mark/5 ring-1 ring-inset ring-accent-mark/40" : ""}`}
         onDragOverCapture={(e) => {
           if (dragPath) updateDragScroll(e.clientY);
         }}
@@ -536,7 +536,7 @@ function ModifiedTreeBranch({
               }}
               className={`group flex w-full items-center gap-1 pr-2 py-1 text-left ${
                 isActive
-                  ? "bg-accent/15 text-slate-900 dark:bg-accent-subtle dark:text-text"
+                  ? "bg-accent-mark/15 text-slate-900 dark:bg-accent-subtle dark:text-text"
                   : "hover:bg-slate-100 dark:hover:bg-raised"
               } text-slate-700 dark:text-text-secondary`}
             >
@@ -547,7 +547,7 @@ function ModifiedTreeBranch({
               <span className={`min-w-0 flex-1 truncate ${!isDir && node.code === "D" ? "line-through opacity-70" : ""}`}>
                 {node.name}
               </span>
-              <span className={`shrink-0 font-mono text-[10px] font-semibold ${statusColorClass(node.code)}`}>
+              <span className={`shrink-0 text-[10px] font-semibold ${statusColorClass(node.code)}`}>
                 {isDir ? "•" : node.code}
               </span>
             </button>
@@ -689,7 +689,7 @@ function TreeBranch({
         return (
           <div
             key={entry.path}
-            className={isDropFolder ? "rounded-sm bg-accent/10 ring-1 ring-inset ring-accent/40" : undefined}
+            className={isDropFolder ? "rounded-sm bg-accent-mark/10 ring-1 ring-inset ring-accent-mark/40" : undefined}
           >
             <button
               type="button"
@@ -736,11 +736,11 @@ function TreeBranch({
               }}
               className={`group flex w-full items-center gap-1 pr-2 py-1 text-left ${
                 isDropFolder
-                  ? "bg-accent/15 text-slate-900 dark:bg-accent-subtle dark:text-text"
+                  ? "bg-accent-mark/15 text-slate-900 dark:bg-accent-subtle dark:text-text"
                   : isActive
-                    ? "bg-accent/15 text-slate-900 dark:bg-accent-subtle dark:text-text"
+                    ? "bg-accent-mark/15 text-slate-900 dark:bg-accent-subtle dark:text-text"
                     : "hover:bg-slate-100 dark:hover:bg-raised"
-              } ${isDragged ? "opacity-40" : ""} ${muted ? "text-slate-400 dark:text-muted/60" : "text-slate-700 dark:text-text-secondary"}`}
+              } ${isDragged ? "opacity-40" : ""} ${muted ? "text-slate-400 dark:text-muted" : "text-slate-700 dark:text-text-secondary"}`}
             >
               <span className="grid size-3.5 shrink-0 place-items-center text-slate-400 dark:text-muted">
                 {isDir ? (isOpen ? <Icon icon={CaretDown} className="size-3" /> : <Icon icon={CaretRight} className="size-3" />) : null}
@@ -748,7 +748,7 @@ function TreeBranch({
               {iconForEntry(entry.path, entry.kind, isOpen)}
               <span className="min-w-0 flex-1 truncate">{entry.name}</span>
               {code && (
-                <span className={`shrink-0 font-mono text-[10px] font-semibold ${statusColorClass(code)}`}>
+                <span className={`shrink-0 text-[10px] font-semibold ${statusColorClass(code)}`}>
                   {isDir ? "•" : code}
                 </span>
               )}
@@ -832,7 +832,7 @@ function InlineNameInput({
             onCancel();
           }
         }}
-        className="w-full rounded border border-accent bg-white px-1.5 py-0.5 text-xs text-slate-900 outline-none dark:border-accent-border dark:bg-surface dark:text-text"
+        className="w-full rounded border border-accent-mark bg-white px-1.5 py-0.5 text-xs text-slate-900 outline-none dark:border-accent-border dark:bg-surface dark:text-text"
       />
     </div>
   );

@@ -1,13 +1,21 @@
 import { useEffect,useState } from "react";
 
-// useMobile tells whether the window is phone sized (below Tailwind's sm).
-export function useMobile() {
-  const [mobile, setMobile] = useState(() => !window.matchMedia("(min-width: 640px)").matches);
+// useBelow tells whether the window is narrower than one of Tailwind's widths.
+function useBelow(width: number) {
+  const query = `(min-width: ${width}px)`;
+  const [below, setBelow] = useState(() => !window.matchMedia(query).matches);
   useEffect(() => {
-    const mq = window.matchMedia("(min-width: 640px)");
-    const on = () => setMobile(!mq.matches);
+    const mq = window.matchMedia(query);
+    const on = () => setBelow(!mq.matches);
     mq.addEventListener("change", on);
     return () => mq.removeEventListener("change", on);
-  }, []);
-  return mobile;
+  }, [query]);
+  return below;
 }
+
+// useMobile tells whether the window is phone sized (below sm).
+export const useMobile = () => useBelow(640);
+
+// usePanelCovers tells whether the side panel covers the thread instead of
+// sitting beside it (below lg).
+export const usePanelCovers = () => useBelow(1024);

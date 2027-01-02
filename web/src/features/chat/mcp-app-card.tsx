@@ -1,7 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { AppWindow, ArrowsInSimple, ArrowsOutSimple, CornersOut, ShieldWarning, X } from "@phosphor-icons/react";
 import { Icon } from "../../components/icon";
 import type { Message } from "../../api/client";
+import { terminalFontStack, uiFontStack, useTerminalFont, useUiFont } from "../../lib/fonts";
+import { paletteColor } from "../../lib/palette";
+import { hasWindowClose } from "../../lib/window-close";
 import { useTheme } from "../../theme";
 import { createMcpAppHost, mcpAppRef, type McpAppDisplayMode, type McpAppHost } from "./mcp-app-bridge";
 
@@ -81,23 +84,16 @@ function stripPrefix(namespaced: string): string {
   return idx >= 0 ? namespaced.slice(idx + 2) : namespaced;
 }
 
-function themeVariables(dark: boolean): Record<string, string> {
-  return dark
-    ? {
-        "--color-background-primary": "#0f172a",
-        "--color-background-secondary": "#1e293b",
-        "--color-text-primary": "#f8fafc",
-        "--color-text-secondary": "#94a3b8",
-        "--color-border-primary": "#334155",
-      }
-    : {
-        "--color-background-primary": "#ffffff",
-        "--color-background-secondary": "#f8fafc",
-        "--color-text-primary": "#0f172a",
-        "--color-text-secondary": "#475569",
-        "--color-border-primary": "#e2e8f0",
-      };
-}
+// The colors and fonts of Dory under the names of the MCP Apps standard.
+const themeVariables = () => ({
+  "--color-background-primary": paletteColor("--dory-visual-page"),
+  "--color-background-secondary": paletteColor("--dory-visual-surface"),
+  "--color-text-primary": paletteColor("--dory-visual-text"),
+  "--color-text-secondary": paletteColor("--dory-visual-muted"),
+  "--color-border-primary": paletteColor("--dory-visual-border"),
+  "--font-sans": uiFontStack(),
+  "--font-mono": terminalFontStack(),
+});
 
 function parseToolInput(raw?: string, toolName?: string): unknown {
   if (!raw) return undefined;
@@ -125,6 +121,8 @@ type DockRect = { top: number; left: number; width: number; height: number };
 
 export function McpAppCard({ m, threadId }: { m: Message; threadId?: string }) {
   const [dark] = useTheme();
+  const sans = useUiFont();
+  const mono = useTerminalFont();
   const ref = mcpAppRef(m);
   const figureRef = useRef<HTMLElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
@@ -219,24 +217,29 @@ export function McpAppCard({ m, threadId }: { m: Message; threadId?: string }) {
           : { width: frame?.clientWidth || 640, maxHeight: MAX_INLINE_HEIGHT },
       platform: "web" as const,
       locale: navigator.language,
-      styles: { variables: themeVariables(isDark) },
+      styles: { variables: themeVariables() },
     };
   }, []);
 
-  // Track the thread's visible scroller rect when docked so the app stays above the composer.
-  useEffect(() => {
-    if (viewMode !== "docked") {
+  // Moving an iframe in the page reloads it, so the expanded app stays in its
+  // message and follows a box: docked, the thread's visible scroller, above the
+  // composer; in full screen, the whole section beside the sidebar. The side panel
+  // holds its fixed children, so there the app fills the panel and measures from it.
+  useLayoutEffect(() => {
+    if (viewMode === "inline") {
       setDockRect(null);
       return;
     }
-    const scroller = figureRef.current?.closest("[data-scroller]") as HTMLElement | null;
+    const panel = figureRef.current?.closest<HTMLElement>("[data-contained]");
+    const scroller = viewMode === "fullscreen" && panel ? panel : figureRef.current?.closest<HTMLElement>(viewMode === "docked" ? "[data-scroller]" : '[data-area="main"]');
     if (!scroller) {
       setViewMode("fullscreen");
       return;
     }
     const update = () => {
       const r = scroller.getBoundingClientRect();
-      setDockRect({ top: r.top, left: r.left, width: r.width, height: r.height });
+      const from = panel?.getBoundingClientRect() ?? { top: 0, left: 0 };
+      setDockRect({ top: r.top + scroller.clientTop - from.top, left: r.left + scroller.clientLeft - from.left, width: scroller.clientWidth, height: scroller.clientHeight });
     };
     update();
     const ro = new ResizeObserver(update);
@@ -377,7 +380,7 @@ export function McpAppCard({ m, threadId }: { m: Message; threadId?: string }) {
   useEffect(() => {
     const id = requestAnimationFrame(() => hostRef.current?.updateHostContext());
     return () => cancelAnimationFrame(id);
-  }, [dark, viewMode, dockRect?.width, dockRect?.height]);
+  }, [dark, sans, mono, viewMode, dockRect?.width, dockRect?.height]);
 
   useEffect(() => {
     if (!expanded || !bodyRef.current) return;
@@ -390,7 +393,7 @@ export function McpAppCard({ m, threadId }: { m: Message; threadId?: string }) {
   const src = `/api/connectors/${encodeURIComponent(ref.connector_id)}/ui-resource?uri=${encodeURIComponent(ref.resource_uri)}`;
 
   const confirmBanner = pendingConfirm ? (
-    <div className="mb-2 rounded-lg border border-warning-border bg-warning-subtle p-3 text-xs text-amber-950 dark:text-amber-100">
+    <div className="mb-2 rounded-lg border border-warning-border bg-warning-subtle p-3 text-xs text-warning-text">
       <div className="flex items-start gap-2">
         <Icon icon={ShieldWarning} className="mt-0.5 size-4 shrink-0 text-warning-text" />
         <div className="min-w-0 flex-1 space-y-1.5">
@@ -420,7 +423,7 @@ export function McpAppCard({ m, threadId }: { m: Message; threadId?: string }) {
                 pendingConfirm.resolve(false);
                 setPendingConfirm(null);
               }}
-              className="rounded-md border border-warning-border px-2.5 py-1 text-xs font-medium hover:bg-warning-subtle dark:hover:bg-amber-900/40"
+              className="rounded-md border border-warning-border px-2.5 py-1 text-xs font-medium hover:bg-warning/15"
             >
               Cancelar
             </button>
@@ -438,7 +441,14 @@ export function McpAppCard({ m, threadId }: { m: Message; threadId?: string }) {
           width: Math.max(240, dockRect.width - 16),
           height: Math.max(240, dockRect.height - 16),
         }
-      : undefined;
+      : viewMode === "fullscreen" && dockRect
+        ? ({
+            "--box-top": `${dockRect.top}px`,
+            "--box-left": `${dockRect.left}px`,
+            "--box-width": `${dockRect.width}px`,
+            "--box-height": `${dockRect.height}px`,
+          } as CSSProperties)
+        : undefined;
 
   return (
     <figure
@@ -447,19 +457,12 @@ export function McpAppCard({ m, threadId }: { m: Message; threadId?: string }) {
       className={!visible && !expanded ? "pointer-events-none h-0 overflow-hidden" : "group my-1.5"}
       style={expanded ? { height: height + 54 } : undefined}
     >
-      {viewMode === "fullscreen" && (
-        <div
-          aria-hidden="true"
-          onClick={() => setViewMode("inline")}
-          className="fixed inset-0 z-40 bg-black/70 backdrop-blur-[1px]"
-        />
-      )}
       <div
         ref={cardRef}
         style={expandedStyle}
         className={
           viewMode === "fullscreen"
-            ? "fixed inset-3 z-50 flex flex-col overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-2xl dark:border-border dark:bg-surface"
+            ? "fixed z-[35] flex flex-col overflow-hidden bg-white max-sm:safe-area max-sm:inset-0 sm:left-[var(--box-left)] sm:top-[var(--box-top)] sm:h-[var(--box-height)] sm:w-[var(--box-width)] sm:rounded-lg dark:bg-surface"
             : viewMode === "docked"
               ? "fixed z-30 flex flex-col overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-xl dark:border-border dark:bg-surface"
               : `relative overflow-hidden rounded-xl border transition-colors duration-150 ${
@@ -470,7 +473,7 @@ export function McpAppCard({ m, threadId }: { m: Message; threadId?: string }) {
         }
       >
         {expanded && (
-          <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-200/70 px-3 py-1.5 dark:border-border/80">
+          <div className={`flex shrink-0 items-center justify-between gap-2 border-b border-slate-200/70 px-3 py-1.5 dark:border-border/80 ${viewMode === "fullscreen" && hasWindowClose ? "sm:pr-28" : ""}`}>
             <figcaption className="flex min-w-0 items-center gap-1.5 text-[0.8125rem] font-medium text-slate-600 dark:text-text-secondary">
               <Icon icon={AppWindow} className="size-3.5 shrink-0 text-accent dark:text-accent-text" />
               <span className="truncate">{ref.title}</span>

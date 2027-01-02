@@ -25,7 +25,7 @@ export function Assignees({ d, act, busy }: { d: GithubDetail; act: Act; busy: b
           <Tip key={a.id} text={`${a.login} · clic para quitar`}>
             <button type="button" aria-label={`Quitar a ${a.login}`} disabled={busy} onClick={() => act("unassign", { user_ids: [a.id] })} className="group relative rounded-full">
               <img src={`https://github.com/${a.login}.png?size=48`} alt={a.login} className="size-6 rounded-full bg-slate-200 ring-2 ring-white dark:bg-hover dark:ring-surface" />
-              <span className="absolute inset-0 grid place-items-center rounded-full bg-red-600/80 text-white opacity-0 transition-opacity group-hover:opacity-100"><GhIcon i={icons.x} className="size-3" /></span>
+              <span className="absolute inset-0 grid place-items-center rounded-full bg-danger/80 text-white opacity-0 transition-opacity group-hover:opacity-100"><GhIcon i={icons.x} className="size-3" /></span>
             </button>
           </Tip>
         ))}
@@ -33,7 +33,7 @@ export function Assignees({ d, act, busy }: { d: GithubDetail; act: Act; busy: b
       <UserPicker tip="Asignar" title="Asignar a" users={assignable.filter((u) => u.id !== me?.id)} disabled={busy} onPick={(u) => act("assign", { user_ids: [u.id] })}
         extra={me && ((close) => (
           <MenuItem onClick={() => { close(); act("assign", { user_ids: [me.id] }); }}>
-            <span className="grid size-6 place-items-center rounded-full bg-blue-100 text-blue-700 dark:bg-accent-subtle dark:text-accent-text"><GhIcon i={icons.user} className="size-3.5" /></span>
+            <span className="grid size-6 place-items-center rounded-full bg-accent-subtle text-accent-text"><GhIcon i={icons.user} className="size-3.5" /></span>
             <span className="flex-1 font-medium">Asignármela</span>
           </MenuItem>
         ))} />
@@ -67,7 +67,7 @@ export function MergeButton({ pull, act, busy }: { pull: GithubPull; act: Act; b
   const [method, setMethod] = useState(methods[0]);
   const [armed, merge] = useArm(() => act("merge", { method: method.value }));
   return (<>
-    <Menu align="right" trigger={(open, toggle) => (
+    <Menu at="bottom-left" trigger={(open, toggle) => (
       <div className="inline-flex overflow-hidden rounded-lg bg-success text-white shadow-sm">
         <button type="button" disabled={busy} onClick={merge} className="flex items-center gap-1.5 px-3 py-2 text-sm font-medium hover:bg-success disabled:opacity-50">
           <GhIcon i={icons.merge} /> {method.name}<span aria-hidden={!armed} className={`overflow-hidden whitespace-nowrap transition-all duration-200 ease-out motion-reduce:transition-none ${armed ? "max-w-28 opacity-100" : "max-w-0 opacity-0"}`}>· ¿Confirmar?</span>

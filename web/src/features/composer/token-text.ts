@@ -12,6 +12,8 @@ export type Token = {
   // send is the exact text the agent receives. Files send their path.
   send?: string;
 };
+// ARTIFACT_TEXT reads an artifact as a mention is sent.
+export const ARTIFACT_TEXT = /^artefacto «(.+)» \(id: ([\w-]+)(?:, \w+)?\)$/;
 export type Tokens = Record<string, Token>; // keyed by the exact text in the composer
 export type TokenRange = { start: number; end: number; text: string };
 
@@ -71,3 +73,7 @@ export function tokenRanges(text: string, tokens: Tokens): TokenRange[] {
 export function outgoing(text: string, tokens: Tokens): string {
   return tokenRanges(text, tokens).reduceRight((value, r) => value.slice(0, r.start) + (sends(tokens[r.text]) ?? r.text) + value.slice(r.end), text);
 }
+
+// mentionedArtifacts are the ids of the artifacts a draft still refers to.
+export const mentionedArtifacts = (text: string, tokens: Tokens): string[] =>
+  tokenRanges(text, tokens).flatMap((r) => ARTIFACT_TEXT.exec(tokens[r.text].value)?.[2] ?? []);

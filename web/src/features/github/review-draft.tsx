@@ -82,7 +82,7 @@ export function PendingNotes({ busy }: { busy: boolean }) {
             </h3>
             <div className="divide-y divide-slate-100 dark:divide-border">{draft.notes.filter((n) => n.path === path).map((n) => (
               <div key={n.id} className="group flex items-start gap-2.5 px-2.5 py-2">
-                <span className="mt-px shrink-0 rounded bg-blue-50 px-1.5 py-0.5 font-mono text-[11px] tabular-nums text-blue-700 dark:bg-accent/15 dark:text-accent-text">L{n.start_line ? n.start_line + "–" : ""}{n.line}</span>
+                <span className="mt-px shrink-0 rounded bg-accent-subtle px-1.5 py-0.5 text-[11px] tabular-nums text-accent-text dark:bg-accent-mark/15">L{n.start_line ? n.start_line + "–" : ""}{n.line}</span>
                 <div className="min-w-0 flex-1 space-y-1 text-sm">
                   {editing === n.id ? <>
                     <textarea autoFocus disabled={busy} rows={2} aria-label="Comentario pendiente" value={n.body} placeholder="Comentario" onChange={(e) => change({ ...n, body: e.target.value })} className={field} />

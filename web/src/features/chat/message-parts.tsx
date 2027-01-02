@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { AppWindow, Browser, ChatCircle, FilePdf, FileText, PencilSimple, X } from "@phosphor-icons/react";
+import { Browser, ChatCircle, FileText, X } from "@phosphor-icons/react";
+import { ArtifactIcon } from "../../components/artifact-kind";
 import { Icon } from "../../components/icon";
 import { api, type Attachment } from "../../api/client";
 import { defaultUrlTransform, Md } from "../../components/markdown";
@@ -9,7 +10,7 @@ import { TokenChip, tokenize } from "../composer/composer-tokens";
 import type { TokenKind } from "../composer/token-text";
 import type { ArtifactQuoteData } from "./artifact-quote";
 import { splitMessageQuotes, type ArtifactRefData, type PdfRefData } from "./message-quotes";
-import { showPanelTab } from "../thread/side-panel";
+import { showArtifactTab } from "../thread/side-panel";
 import { CodeRefChip } from "./code-ref";
 import { ZONE_CROP_FILENAME, type ZoneQuoteData } from "./zone-quote";
 
@@ -99,7 +100,7 @@ function ZoneQuoteCard({ data, threadId, crop }: { data: ZoneQuoteData; threadId
           aria-label={data.label}
           onClose={() => setOpen(false)}
           onClick={(event) => { if (event.target === event.currentTarget) event.currentTarget.close(); }}
-          className="m-auto max-h-[92dvh] max-w-[94vw] overflow-hidden rounded-xl bg-white text-slate-900 backdrop:bg-black/75 dark:bg-surface dark:text-text"
+          className="m-auto max-h-[92dvh] max-w-[94vw] overflow-hidden rounded-xl border border-slate-200 bg-white text-slate-900 backdrop:bg-black/75 dark:border-border-strong dark:bg-surface dark:text-text"
         >
           <div className="flex items-center justify-between gap-4 px-3 py-2">
             <span className="min-w-0 truncate text-sm">{data.label}</span>
@@ -116,7 +117,7 @@ function ZoneQuoteCard({ data, threadId, crop }: { data: ZoneQuoteData; threadId
 
 function PdfRefCard({ data, threadId }: { data: PdfRefData; threadId?: string }) {
   const open = () => {
-    if (threadId) showPanelTab(threadId, "artifacts", { artifact: data.id, full: false, page: data.page });
+    if (threadId) showArtifactTab(threadId, data.id, data.page ? { page: data.page } : undefined);
     events.pdfGoto.emit({ thread: threadId, artifact: data.id, page: data.page });
   };
   return (
@@ -126,7 +127,7 @@ function PdfRefCard({ data, threadId }: { data: PdfRefData; threadId?: string })
       title={data.visible ? `${data.title} · visibles ${data.visible}` : `${data.title} · página ${data.page}`}
       className="inline-flex max-w-full items-center gap-1.5 self-start rounded-lg border border-slate-200/80 bg-white/80 px-2.5 py-1 text-xs font-medium text-slate-700 transition hover:bg-white dark:border-border dark:bg-surface/80 dark:text-text-secondary dark:hover:bg-surface"
     >
-      <Icon icon={FilePdf} className="size-3.5 shrink-0 text-danger-text" aria-hidden="true" />
+      <ArtifactIcon kind="pdf" className="size-3.5" />
       <span className="min-w-0 truncate">{data.title}</span>
       <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[11px] tabular-nums text-slate-600 dark:bg-raised dark:text-muted">
         p. {data.page}
@@ -137,13 +138,8 @@ function PdfRefCard({ data, threadId }: { data: PdfRefData; threadId?: string })
 
 function ArtifactRefCard({ data, threadId }: { data: ArtifactRefData; threadId?: string }) {
   const open = () => {
-    if (threadId) showPanelTab(threadId, "artifacts", { artifact: data.id, full: false });
+    if (threadId) showArtifactTab(threadId, data.id);
   };
-  const icon =
-    data.kind === "pdf" ? <Icon icon={FilePdf} className="size-3.5 shrink-0 text-danger-text" aria-hidden="true" />
-      : data.kind === "app" ? <Icon icon={AppWindow} className="size-3.5 shrink-0 text-merged-text" aria-hidden="true" />
-      : data.kind === "whiteboard" ? <Icon icon={PencilSimple} className="size-3.5 shrink-0 text-warning-text" aria-hidden="true" />
-      : <Icon icon={FileText} className="size-3.5 shrink-0 text-slate-400 dark:text-muted" aria-hidden="true" />;
   return (
     <button
       type="button"
@@ -151,7 +147,7 @@ function ArtifactRefCard({ data, threadId }: { data: ArtifactRefData; threadId?:
       title={data.detail ? `${data.title} · ${data.detail}` : data.title}
       className="inline-flex max-w-full items-center gap-1.5 self-start rounded-lg border border-slate-200/80 bg-white/80 px-2.5 py-1 text-xs font-medium text-slate-700 transition hover:bg-white dark:border-border dark:bg-surface/80 dark:text-text-secondary dark:hover:bg-surface"
     >
-      {icon}
+      <ArtifactIcon kind={data.kind} className="size-3.5" />
       <span className="min-w-0 truncate">{data.title}</span>
       {data.detail && (
         <span className="max-w-[16rem] shrink-0 truncate rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-600 dark:bg-raised dark:text-muted">
@@ -180,7 +176,7 @@ export function MessageParts({ text, threadId, attachments }: { text: string; th
     </blockquote>
   ) : (
     // Same size and line height as the answers.
-    <div key={index} className="[&>div]:!text-[1rem] [&>div]:!leading-6"><Md urlTransform={keepToken} components={tokenLinks}>{tokenize(part.text)}</Md></div>
+    <div key={index} className="[&>div]:!text-[1rem] [&>div]:!leading-6 [&>div]:!text-inherit"><Md urlTransform={keepToken} components={tokenLinks}>{tokenize(part.text)}</Md></div>
   ))}</>;
 }
 

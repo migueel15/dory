@@ -43,6 +43,7 @@ export const REGULAR_ICONS: ReadonlySet<string> = new Set([
   "CircleNotch",
   "ClockCounterClockwise",
   "Code",
+  "Command",
   "CornersOut",
   "Crosshair",
   "DotsThree",
@@ -50,6 +51,7 @@ export const REGULAR_ICONS: ReadonlySet<string> = new Set([
   "DownloadSimple",
   "FolderDashed",
   "FolderSimplePlus",
+  "FunnelSimple",
   "GitBranch",
   "GitDiff",
   "GitFork",
@@ -59,6 +61,7 @@ export const REGULAR_ICONS: ReadonlySet<string> = new Set([
   "Key",
   "LinkBreak",
   "LinkSimple",
+  "List",
   "ListBullets",
   "ListChecks",
   "ListDashes",
@@ -133,7 +136,7 @@ export type IconDotTone = "info" | "warning" | "danger" | "success";
 export type IconDotPlacement = "spacious" | "compact";
 
 const ICON_DOT_TONES: Record<IconDotTone, string> = {
-  info: "bg-blue-500",
+  info: "bg-info",
   warning: "bg-warning",
   danger: "bg-danger",
   success: "bg-success",

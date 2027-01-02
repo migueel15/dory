@@ -15,13 +15,10 @@ import type { DraftQuote } from "../chat/quote-selection";
 import { useEnvironments } from "./environments";
 import { useGithubRef } from "../github/ref-state";
 import { refTone } from "../../lib/github-refs";
-import { GAP, TRAIL, gapOf, tokenRanges, type Token, type TokenKind, type TokenRange, type Tokens } from "./token-text";
+import { ARTIFACT_TEXT, GAP, TRAIL, gapOf, tokenRanges, type Token, type TokenKind, type TokenRange, type Tokens } from "./token-text";
 
 // MODEL_TEXT reads provider/model (effort), as a mention is sent.
 const MODEL_TEXT = /^([^/]+)\/(\S+)(?:\s*\((.+)\))?$/;
-
-// ARTIFACT_TEXT reads an artifact as a mention is sent.
-const ARTIFACT_TEXT = /^artefacto «(.+)» \(id: ([\w-]+)(?:, \w+)?\)$/;
 
 // ENV_TEXT reads an environment as a mention is sent: agents take its id.
 const ENV_TEXT = /^entorno «(.+)» \(id: ([\w-]+)\)$/;

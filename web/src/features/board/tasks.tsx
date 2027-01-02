@@ -10,7 +10,7 @@ import { useKanban } from "../../api/queries/hooks";
 import { qk } from "../../api/queries/keys";
 import { useMoveTask } from "../../api/queries/tasks";
 import { askConfirm } from "../../components/confirm";
-import { Button,ErrorText,FilterBar,Segmented } from "../../components/ui";
+import { Button,ErrorText,FilterBar,Segmented,menuInset } from "../../components/ui";
 import { windowCloseInset } from "../../lib/window-close";
 import { useProject } from "../../project";
 import { IdeaModal } from "../composer/capture";
@@ -27,8 +27,8 @@ const COLUMNS: Column[] = ["inbox", "ready", "working", "needs_you", "in_review"
 const MAIN: Column[] = ["inbox", "ready", "working", "needs_you", "in_review", "ready_to_merge"];
 const ARCHIVED: Column[] = ["done", "cancelled"];
 const DOT: Record<Column, string> = {
-  inbox: "bg-slate-400", ready: "bg-indigo-500", working: "bg-blue-500", needs_you: "bg-danger",
-  in_review: "bg-warning", ready_to_merge: "bg-success", done: "bg-success", cancelled: "bg-slate-400",
+  inbox: "bg-slate-400 dark:bg-muted", ready: "bg-accent-mark", working: "bg-info", needs_you: "bg-danger",
+  in_review: "bg-warning", ready_to_merge: "bg-success", done: "bg-success", cancelled: "bg-slate-400 dark:bg-muted",
 };
 // Tasks is the kanban, the main view (requirement RF-28).
 export function Tasks() {
@@ -84,8 +84,8 @@ export function Tasks() {
     move.mutate({ id, stage });
   };
   return (
-    <div className="flex flex-col gap-4 sm:h-[calc(100dvh-3rem-2px)]">
-      <div className={`flex flex-wrap shrink-0 items-center justify-between gap-2 ${windowCloseInset}`}>
+    <div className="flex flex-col gap-4 sm:h-[calc(100dvh_-_var(--page-chrome))]">
+      <div className={`flex flex-wrap shrink-0 items-center justify-between gap-2 ${menuInset} ${windowCloseInset}`}>
         <h1 className="text-xl font-bold">Kanban</h1>
         <Button onClick={() => setAdding(true)}><Icon icon={Plus} className="size-4" />Nueva idea</Button>
       </div>
@@ -97,12 +97,12 @@ export function Tasks() {
       </FilterBar>
       <ErrorText error={board.error ?? move.error ?? quickError} />
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-slate-200 bg-slate-100 dark:border-border-strong/60 dark:bg-canvas">
-        <div className="grid min-h-0 flex-1 grid-cols-1 sm:grid-cols-6 sm:overflow-x-auto sm:[&>section]:min-w-44">
+        <div className="grid min-h-0 flex-1 grid-cols-1 sm:grid-cols-[repeat(6,minmax(15rem,1fr))] sm:overflow-x-auto">
           {MAIN.map((col, i) => {
             const list = groups[col];
             const all = expanded === col;
             return (
-              <section key={col} className={`flex min-h-24 min-w-0 flex-col border-slate-200 dark:border-border max-sm:border-b sm:min-h-0 ${i > 0 ? "sm:border-l" : ""} ${drag && MANUAL[col] ? "bg-blue-50/60 dark:bg-accent-subtle/40" : ""}`}
+              <section key={col} className={`flex min-h-24 min-w-0 flex-col border-slate-200 dark:border-border max-sm:border-b sm:min-h-0 ${i > 0 ? "sm:border-l" : ""} ${drag && MANUAL[col] ? "bg-accent-subtle/40" : ""}`}
                 onDragOver={(e) => { if (MANUAL[col]) e.preventDefault(); }}
                 onDrop={() => drop(col)}>
                 <header className="flex h-10 shrink-0 items-center gap-2 border-b border-slate-200 px-3 dark:border-border">
@@ -122,13 +122,13 @@ export function Tasks() {
             return (
               <button key={col} type="button" aria-expanded={panel === col} onClick={() => setPanel(panel === col ? undefined : col)}
                 onDragOver={(e) => { if (MANUAL[col]) e.preventDefault(); }} onDrop={() => drop(col)}
-                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium ${panel === col ? "border-slate-400 bg-slate-100 dark:border-border-strong dark:bg-raised" : "border-slate-200 hover:bg-slate-50 dark:border-border dark:hover:bg-raised"} ${drag && MANUAL[col] ? "border-blue-400 bg-blue-50 dark:bg-accent-subtle" : ""}`}>
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium ${panel === col ? "border-slate-400 bg-slate-100 dark:border-border-strong dark:bg-raised" : "border-slate-200 hover:bg-slate-50 dark:border-border dark:hover:bg-raised"} ${drag && MANUAL[col] ? "border-accent-mark bg-accent-subtle" : ""}`}>
                 <span className={`size-2 rounded-full ${DOT[col]}`} />{COLUMN_LABELS[col]} · <span className="tabular-nums">{n}</span>
               </button>
             );
           })}
           {panel && (
-            <div role="region" aria-label={COLUMN_LABELS[panel]} className="notif-in absolute inset-x-0 bottom-full z-20 border-t border-slate-200 bg-slate-100 shadow-[0_-8px_24px_-12px_rgba(0,0,0,0.3)] dark:border-border-strong/60 dark:bg-canvas">
+            <div role="region" aria-label={COLUMN_LABELS[panel]} className="notif-in absolute inset-x-0 bottom-full z-20 border-t border-slate-200 bg-slate-100 shadow-[0_-8px_24px_-12px_var(--color-black)] shadow-black/30 dark:border-border-strong/60 dark:bg-canvas">
               <div className="flex items-start gap-2 overflow-x-auto p-2" onWheel={(e) => { if (e.deltaX === 0) e.currentTarget.scrollLeft += e.deltaY; }}>
                 {groups[panel].map((c) => (
                   <div key={c.id} className="w-60 shrink-0 [&>div]:cursor-pointer">{cardEl(c)}</div>

@@ -9,7 +9,7 @@ import { useMesh, useNode } from "../api/queries/hooks";
 import { qk } from "../api/queries/keys";
 import { useArchiveSkill, useForkSkill, useResolveSkill, useSaveSkill, useSetSkillEnabled, useSkillConflicts, useSkillStates, useSkills } from "../api/queries/skills";
 import { askConfirm } from "../components/confirm";
-import { Badge, Button, ErrorText, FilterBar, iconButton, Input, Label, Modal, Notice, optionSelected, SearchInput, Segmented, SettingGroup, StatusPill, Switch, type Tone } from "../components/ui";
+import { Badge, Button, ErrorText, FilterBar, iconButton, Input, Label, Modal, Notice, optionSelected, popupRow, SearchInput, Segmented, SettingGroup, StatusPill, Switch, type Tone } from "../components/ui";
 import { DictationField } from "../features/composer/dictation-field";
 import { useDictationInProgress } from "../features/composer/local-dictation";
 
@@ -323,11 +323,11 @@ export function Skills() {
                 <div className="flex items-start gap-3 sm:items-center">
                   <button
                     type="button"
-                    className="block min-h-11 min-w-0 flex-1 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:min-h-0"
+                    className="block min-h-11 min-w-0 flex-1 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-mark sm:min-h-0"
                     onClick={() => setEditing(s)}
                   >
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="font-mono text-sm font-medium text-slate-900 dark:text-text">{s.name}</span>
+                      <span className="text-sm font-medium text-slate-900 dark:text-text">{s.name}</span>
                       {s.source === "system" && <Badge>Sistema</Badge>}
                       {s.disabled_at && <StatusPill tone="amber">Desactivada</StatusPill>}
                       <Badge>v{s.version}</Badge>
@@ -364,7 +364,7 @@ export function Skills() {
                           {canResolve ? (
                             <button
                               type="button"
-                              className="inline-flex min-h-11 items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:min-h-0"
+                              className="inline-flex min-h-11 items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-mark sm:min-h-0"
                               onClick={() => setConflict({ skill: s, node: st.node_id })}
                             >
                               <StatusPill tone={pillTone}>resolver</StatusPill>
@@ -481,9 +481,9 @@ function FileTreeView({
                   if (e.key === "Enter") { e.preventDefault(); onRenameCommit?.(); }
                   if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); onRenameCancel?.(); }
                 }}
-                className="min-w-0 flex-1 rounded border border-slate-300 bg-white px-1.5 py-0.5 font-mono text-xs text-slate-900 outline-none dark:border-accent-border dark:bg-canvas dark:text-text"
+                className="min-w-0 flex-1 rounded border border-slate-300 bg-white px-1.5 py-0.5 text-xs text-slate-900 outline-none dark:border-accent-border dark:bg-canvas dark:text-text"
               />
-              <button type="button" title="Guardar nombre" onClick={onRenameCommit} className="rounded p-0.5 text-success-text hover:bg-success-subtle dark:hover:bg-green-950/60"><Icon icon={Check} className="size-3.5" /></button>
+              <button type="button" title="Guardar nombre" onClick={onRenameCommit} className="rounded p-0.5 text-success-text hover:bg-success-subtle"><Icon icon={Check} className="size-3.5" /></button>
               <button type="button" title="Cancelar" onClick={onRenameCancel} className="rounded p-0.5 text-slate-500 hover:bg-slate-200 dark:text-muted dark:hover:bg-hover"><Icon icon={X} className="size-3.5" /></button>
             </div>
           );
@@ -502,14 +502,14 @@ function FileTreeView({
           >
             <button type="button" className="flex min-h-11 min-w-0 flex-1 items-center gap-1.5 text-left sm:min-h-0" onClick={() => onSelect(n.path)}>
               {isImg ? <Icon icon={FileImage} className="size-3.5 shrink-0 text-slate-500 dark:text-muted" /> : isScript ? <Icon icon={FileCode} className="size-3.5 shrink-0 text-success-text" /> : <Icon icon={File} className="size-3.5 shrink-0 text-slate-500 dark:text-muted" />}
-              <span className="truncate font-mono">{n.name}</span>
+              <span className="truncate">{n.name}</span>
             </button>
             {!readOnly && onStartRename && onDelete && (
               <span className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
                 <button type="button" title="Renombrar" aria-label="Renombrar" className="rounded p-0.5 hover:bg-slate-300/60 dark:hover:bg-border-strong" onClick={() => onStartRename(n.path)}>
                   <Icon icon={PencilSimple} className="size-3" />
                 </button>
-                <button type="button" title="Eliminar" aria-label="Eliminar" className="rounded p-0.5 text-danger-text hover:bg-danger-subtle dark:hover:bg-red-950/60" onClick={() => onDelete(n.path)}>
+                <button type="button" title="Eliminar" aria-label="Eliminar" className="rounded p-0.5 text-danger-text hover:bg-danger-subtle" onClick={() => onDelete(n.path)}>
                   <Icon icon={Trash} className="size-3" />
                 </button>
               </span>
@@ -777,7 +777,7 @@ function SkillForm({ skill, nodes, harnesses, onClose }: { skill?: Partial<Skill
             onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
             onDragLeave={() => setDragging(false)}
             onDrop={handleDrop}
-            className={`flex min-h-0 flex-col border-b border-slate-200 bg-slate-50/70 transition-colors dark:border-border dark:bg-canvas/60 md:border-b-0 md:border-r ${dragging ? "ring-2 ring-inset ring-accent" : ""}`}
+            className={`flex min-h-0 flex-col border-b border-slate-200 bg-slate-50/70 transition-colors dark:border-border dark:bg-canvas/60 md:border-b-0 md:border-r ${dragging ? "ring-2 ring-inset ring-accent-mark" : ""}`}
           >
             <div className="flex items-center justify-between border-b border-slate-200 px-3 py-2 dark:border-border">
               <span className="flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-text-secondary">
@@ -816,7 +816,7 @@ function SkillForm({ skill, nodes, harnesses, onClose }: { skill?: Partial<Skill
             >
               <button
                 type="button"
-                className={`flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-left font-mono text-xs transition-colors ${selected === "SKILL.md" ? "bg-slate-200/90 font-medium text-slate-900 dark:bg-hover dark:text-text" : "text-slate-700 hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-raised"}`}
+                className={`flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-left text-xs transition-colors ${selected === "SKILL.md" ? "bg-slate-200/90 font-medium text-slate-900 dark:bg-hover dark:text-text" : "text-slate-700 hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-raised"}`}
                 onClick={() => setSelected("SKILL.md")}
               >
                 <Icon icon={File} className="size-3.5 shrink-0 text-slate-500 dark:text-muted" />
@@ -844,7 +844,7 @@ function SkillForm({ skill, nodes, harnesses, onClose }: { skill?: Partial<Skill
                     autoFocus
                     value={newPath}
                     placeholder="archivo o carpeta/"
-                    className="min-w-0 flex-1 rounded border border-slate-300 bg-white px-1.5 py-0.5 font-mono text-xs text-slate-900 !outline-none focus:border-slate-500 dark:border-border-strong dark:bg-surface dark:text-text dark:focus:border-muted"
+                    className="min-w-0 flex-1 rounded border border-slate-300 bg-white px-1.5 py-0.5 text-xs text-slate-900 !outline-none focus:border-slate-500 dark:border-border-strong dark:bg-surface dark:text-text dark:focus:border-muted"
                     onChange={(e) => setNewPath(e.target.value)}
                     onBlur={() => {
                       if (!newPath.trim()) {
@@ -980,14 +980,14 @@ function SkillForm({ skill, nodes, harnesses, onClose }: { skill?: Partial<Skill
         <div
           ref={ctxMenuRef}
           style={{ left: ctxMenu.x, top: ctxMenu.y }}
-          className="fixed z-50 min-w-40 rounded-lg border border-slate-200 bg-white py-1 text-xs shadow-lg dark:border-border dark:bg-surface"
+          className="popup fixed z-50 min-w-44 p-1"
           onClick={(e) => e.stopPropagation()}
         >
           {ctxMenu.isDir ? (
             <>
               <button
                 type="button"
-                className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-slate-700 hover:bg-slate-100 dark:text-text dark:hover:bg-hover"
+                className={popupRow}
                 onClick={() => { openInlineCreate(ctxMenu.path ? `${ctxMenu.path}/` : ""); setCtxMenu(undefined); }}
               >
                 <Icon icon={FilePlus} className="size-3.5" /> Nuevo archivo
@@ -995,7 +995,7 @@ function SkillForm({ skill, nodes, harnesses, onClose }: { skill?: Partial<Skill
               <button
                 type="button"
                 disabled={!clipboard}
-                className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-slate-700 hover:bg-slate-100 disabled:opacity-40 dark:text-text dark:hover:bg-hover"
+                className={popupRow}
                 onClick={() => { pasteIntoDir(ctxMenu.path ?? ""); setCtxMenu(undefined); }}
               >
                 <Icon icon={ClipboardText} className="size-3.5" /> Pegar
@@ -1005,7 +1005,7 @@ function SkillForm({ skill, nodes, harnesses, onClose }: { skill?: Partial<Skill
                   <div className="my-1 border-t border-slate-200 dark:border-border-strong" />
                   <button
                     type="button"
-                    className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-danger-text hover:bg-danger-subtle dark:hover:bg-red-950/50"
+                    className={`${popupRow} text-danger-text`}
                     onClick={() => { deleteDir(ctxMenu.path!); setCtxMenu(undefined); }}
                   >
                     <Icon icon={Trash} className="size-3.5" /> Eliminar carpeta
@@ -1017,14 +1017,14 @@ function SkillForm({ skill, nodes, harnesses, onClose }: { skill?: Partial<Skill
             <>
               <button
                 type="button"
-                className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-slate-700 hover:bg-slate-100 dark:text-text dark:hover:bg-hover"
+                className={popupRow}
                 onClick={() => { copyOrCutFile("copy", ctxMenu.path!); setCtxMenu(undefined); }}
               >
                 <Icon icon={Copy} className="size-3.5" /> Copiar
               </button>
               <button
                 type="button"
-                className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-slate-700 hover:bg-slate-100 dark:text-text dark:hover:bg-hover"
+                className={popupRow}
                 onClick={() => { copyOrCutFile("cut", ctxMenu.path!); setCtxMenu(undefined); }}
               >
                 <Icon icon={Scissors} className="size-3.5" /> Cortar
@@ -1032,7 +1032,7 @@ function SkillForm({ skill, nodes, harnesses, onClose }: { skill?: Partial<Skill
               <button
                 type="button"
                 disabled={!clipboard}
-                className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-slate-700 hover:bg-slate-100 disabled:opacity-40 dark:text-text dark:hover:bg-hover"
+                className={popupRow}
                 onClick={() => {
                   const idx = ctxMenu.path!.lastIndexOf("/");
                   pasteIntoDir(idx >= 0 ? ctxMenu.path!.slice(0, idx) : "");
@@ -1044,14 +1044,14 @@ function SkillForm({ skill, nodes, harnesses, onClose }: { skill?: Partial<Skill
               <div className="my-1 border-t border-slate-200 dark:border-border-strong" />
               <button
                 type="button"
-                className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-slate-700 hover:bg-slate-100 dark:text-text dark:hover:bg-hover"
+                className={popupRow}
                 onClick={() => { startRename(ctxMenu.path!); setCtxMenu(undefined); }}
               >
                 <Icon icon={PencilSimple} className="size-3.5" /> Renombrar
               </button>
               <button
                 type="button"
-                className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-danger-text hover:bg-danger-subtle dark:hover:bg-red-950/50"
+                className={`${popupRow} text-danger-text`}
                 onClick={() => { deleteFile(ctxMenu.path!); setCtxMenu(undefined); }}
               >
                 <Icon icon={Trash} className="size-3.5" /> Eliminar
@@ -1093,7 +1093,7 @@ function SystemSkill({ skill, onClose }: { skill: Skill; onClose: () => void }) 
             <div className="max-h-96 space-y-0.5 overflow-auto rounded-lg border border-slate-200 bg-slate-50/60 p-2 dark:border-border dark:bg-canvas">
               <button
                 type="button"
-                className={`flex min-h-11 w-full items-center gap-1.5 rounded-md px-2 py-1 text-left font-mono text-xs sm:min-h-0 ${selected === "SKILL.md" ? "bg-slate-200 font-medium text-slate-900 dark:bg-hover dark:text-text" : "text-slate-700 hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-raised"}`}
+                className={`flex min-h-11 w-full items-center gap-1.5 rounded-md px-2 py-1 text-left text-xs sm:min-h-0 ${selected === "SKILL.md" ? "bg-slate-200 font-medium text-slate-900 dark:bg-hover dark:text-text" : "text-slate-700 hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-raised"}`}
                 onClick={() => setSelected("SKILL.md")}
               >
                 <Icon icon={File} className="size-3.5 shrink-0 text-slate-500 dark:text-muted" />
@@ -1118,7 +1118,7 @@ function SystemSkill({ skill, onClose }: { skill: Skill; onClose: () => void }) 
         </div>
         <ErrorText error={fork.error} />
         <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); fork.mutate(); }}>
-          <Label text="Nombre del fork"><Input value={name} onChange={(e) => setName(e.target.value)} className="font-mono" /></Label>
+          <Label text="Nombre del fork"><Input value={name} onChange={(e) => setName(e.target.value)} /></Label>
           <Button disabled={!name || fork.isPending}>Hacer fork</Button>
         </form>
       </div>
