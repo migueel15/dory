@@ -1,11 +1,8 @@
-import { ChatCircle,PencilSimple } from "@phosphor-icons/react";
-import { Icon } from "../../components/icon";
 import { useEffect,useState,type ReactNode } from "react";
-import { api,type Artifact } from "../../api/client";
+import type { Artifact } from "../../api/client";
 import { ZoneCommentBox } from "../../components/zone-comment";
-import { ErrorText } from "../../components/ui";
 import { useArtifactActions } from "./artifact-actions";
-import { PdfQuickMessageBox } from "./artifact-pdf";
+import { ArtifactSidePill } from "./artifact-side-pill";
 import type { WhiteboardTools } from "./whiteboard-canvas";
 
 // boardRef is the line that tells the agent which board, and which elements,
@@ -21,7 +18,7 @@ const hintClass = "pointer-events-auto rounded-full bg-slate-900/90 px-3 py-1 te
 // (a dragged box or clicked elements) opens the comment box next to it when the
 // pointer lifts; clicking away closes the box and picking goes on. The comment
 // goes to the thread as a zone (crop and context) with the elements' ids.
-function useBoardComment({ a, tools, selection }: BoardProps) {
+function useBoardComment({ a, tools, selection }: BoardProps): ReactNode {
   const { active: picking, setActive: setPicking, zone: submit } = useArtifactActions();
   const [anchor, setAnchor] = useState<DOMRect | null>(null);
   const [busy, setBusy] = useState(false);
@@ -33,7 +30,6 @@ function useBoardComment({ a, tools, selection }: BoardProps) {
   }, [picking, tools]);
   useEffect(() => { if (!hasSelection || !picking) setAnchor(null); }, [hasSelection, picking]);
   const stop = () => { setPicking(false); setAnchor(null); setError(null); };
-  const toggle = () => (picking ? stop() : setPicking(true));
 
   const comment = async (mode: "send" | "add", text: string) => {
     if (!tools) return;
@@ -56,7 +52,7 @@ function useBoardComment({ a, tools, selection }: BoardProps) {
     }
   };
 
-  const ui: ReactNode = <>
+  return <>
     {picking && !anchor && <p className={hintClass}>Arrastra o pulsa sobre lo que quieres comentar</p>}
     {anchor && (
       <ZoneCommentBox anchor={anchor} busy={busy} error={error}
@@ -64,69 +60,16 @@ function useBoardComment({ a, tools, selection }: BoardProps) {
         onSend={(t) => void comment("send", t)} onAdd={(t) => void comment("add", t)} onCancel={() => setAnchor(null)} />
     )}
   </>;
-  return { picking, toggle, stop, ui };
 }
 
-// WhiteboardPill floats at the bottom right of a board in the side panel: a
-// quick message about the board (or its selection), with a PNG of it attached,
-// and the comment mode.
-export function WhiteboardPill(props: BoardProps & { threadId: string }) {
-  const { a, threadId, tools, selection } = props;
-  const [msgOpen, setMsgOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<unknown>(null);
-  const comment = useBoardComment(props);
-  const hasSelection = selection.length > 0;
-
-  const sendMessage = async (text: string) => {
-    const body = text.trim();
-    if (!body || !tools) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const shot = await tools.snapshot();
-      const files = shot ? [(await api.upload(threadId, new File([shot.png], "pizarra.png", { type: "image/png" }))).id] : [];
-      await api.send(threadId, `${boardRef(a, shot?.ids ?? [])}\n\n${body}`, files);
-      setMsgOpen(false);
-    } catch (err) {
-      setError(err);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const button = "inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium transition disabled:opacity-40";
-  const idle = "text-slate-600 hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-raised dark:hover:text-text";
-  const on = "bg-slate-200/90 text-slate-900 dark:bg-raised dark:text-text";
-  return (
-    // Bottom right, level with Excalidraw's bottom buttons (packed to the left).
-    <div className="pill-in pointer-events-none absolute bottom-2.5 right-3 z-30 flex flex-col items-end gap-2 pl-3">
-      {msgOpen && (
-        <PdfQuickMessageBox busy={busy} onSend={sendMessage} onClose={() => setMsgOpen(false)}
-          placeholder={hasSelection ? `Mensaje sobre ${selection.length === 1 ? "el elemento" : `${selection.length} elementos`}…` : "Mensaje sobre la pizarra…"} />
-      )}
-      {comment.ui}
-      {error ? <div className="pointer-events-auto rounded-md bg-white/95 px-2 dark:bg-surface/95"><ErrorText error={error} /></div> : null}
-      <div className="pointer-events-auto flex items-center gap-1 rounded-full border border-slate-200/90 bg-white/95 px-1.5 py-1 shadow-lg shadow-slate-900/10 backdrop-blur-sm dark:border-border-strong dark:bg-surface/95 dark:shadow-black/50">
-        <button type="button" aria-pressed={msgOpen} onClick={() => { setMsgOpen((v) => !v); comment.stop(); }}
-          title={hasSelection ? "Escribir un mensaje sobre la selección" : "Escribir un mensaje sobre la pizarra"}
-          className={`${button} ${msgOpen ? on : idle}`}>
-          <Icon icon={PencilSimple} className="size-3.5" /><span>Mensaje</span>
-        </button>
-        <div className="h-4 w-px bg-slate-200 dark:bg-border-strong" />
-        <button type="button" aria-pressed={comment.picking}
-          onClick={() => { setMsgOpen(false); comment.toggle(); }}
-          title={comment.picking ? "Dejar de comentar" : "Comentar: después arrastra o pulsa sobre lo que quieres comentar"}
-          className={`${button} ${comment.picking ? "bg-accent-subtle text-accent-text" : idle}`}>
-          <Icon icon={ChatCircle} weight={comment.picking ? "fill" : "regular"} className="size-4" /><span>Comentar</span>
-        </button>
-      </div>
-    </div>
-  );
+// WhiteboardPill is the comment mode of a board beside its chat, level with
+// Excalidraw's bottom buttons (packed to the left).
+export function WhiteboardPill(props: BoardProps) {
+  return <ArtifactSidePill align="right" above={useBoardComment(props)} />;
 }
 
 export function WhiteboardFullComment(props: BoardProps) {
   const comment = useBoardComment(props);
   // The hint sits over the board, clear of the floating box.
-  return <div className="pointer-events-none absolute inset-x-0 top-3 z-30 flex flex-col items-center">{comment.ui}</div>;
+  return <div className="pointer-events-none absolute inset-x-0 top-3 z-30 flex flex-col items-center">{comment}</div>;
 }

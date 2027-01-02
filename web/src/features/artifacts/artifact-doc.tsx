@@ -13,7 +13,7 @@ import { qk } from "../../api/queries/keys";
 import { DocSearchBar,FollowButton,syncLabel,useDocEditor,useDocSearch,useFollowing } from "../../components/doc-editor";
 import { ErrorText,iconButton,prose } from "../../components/ui";
 import { useArtifactActions } from "./artifact-actions";
-import { ArtifactCommentPill } from "./artifact-comments";
+import { ArtifactSidePill } from "./artifact-side-pill";
 import { ArtifactDocComments } from "./artifact-doc-comments";
 import { useFoldedTools } from "../thread/panel-bar";
 import { ArtifactHeader,floatingRoom,type ArtifactViewProps } from "./artifact-header";
@@ -129,7 +129,7 @@ export function ArtifactDoc({ threadId, a, lead, actions, titled, more, top, box
           </div>
           <div className="px-5 pb-3"><ErrorText error={doc.error} /></div>
         </div>
-        {!boxed && threadId && <ArtifactCommentPill artifact={a} threadId={threadId} />}
+        {!boxed && threadId && !a.archived_at && <ArtifactSidePill />}
       </div>
       {historyOpen && <ArtifactHistoryModal id={a.id} title={a.title} onClose={() => setHistoryOpen(false)} />}
     </div>

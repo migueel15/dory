@@ -7,7 +7,8 @@ import { EditorView, lineNumbers } from "@codemirror/view";
 import { useEffect, useRef, useState } from "react";
 import { api, type Artifact } from "../../api/client";
 import { ErrorText, Notice, iconButton } from "../../components/ui";
-import { ArtifactAppComments, ArtifactCommentPill } from "./artifact-comments";
+import { ArtifactAppComments } from "./artifact-comments";
+import { ArtifactSidePill } from "./artifact-side-pill";
 import captureScript from "./app-capture.js?raw";
 import { useTerminalFont, useUiFont } from "../../lib/fonts";
 import { useFoldedTools } from "../thread/panel-bar";
@@ -271,7 +272,7 @@ export function ArtifactApp({ a, id, threadId, lead, actions, titled, more, top,
         )}
         <ArtifactAppComments key={view} artifact={a} stage={stageRef}
           preview={view === "preview" ? { inspect: inspectRect, capture } : undefined} />
-        {!boxed && threadId && <ArtifactCommentPill artifact={a} threadId={threadId} />}
+        {!boxed && threadId && !a.archived_at && <ArtifactSidePill />}
       </div>
     </div>
   );

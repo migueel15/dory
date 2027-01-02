@@ -10,7 +10,6 @@ import {
   MagnifyingGlass,
   MagnifyingGlassMinus,
   MagnifyingGlassPlus,
-  PencilSimple,
   SidebarSimple,
   Sparkle,
   TextAa,
@@ -33,6 +32,7 @@ import { paletteColor } from "../../lib/palette";
 import { captureImageZone, type NormalizedRect } from "../../lib/zone-capture";
 import { useFoldedTools } from "../thread/panel-bar";
 import { PANEL_MOVE_MS } from "../thread/panel-state";
+import { ArtifactSidePill } from "./artifact-side-pill";
 import { ArtifactHeader, floatingRoom, type ArtifactViewProps } from "./artifact-header";
 import { useArtifactActions } from "./artifact-actions";
 import { formatPdfPageContext, loadPdfJs, openPdfDocument, parsePdfPageBody, renderPdfPageToPng } from "./pdf-utils";
@@ -106,7 +106,6 @@ export function ArtifactPdf({
   const quickButton = useRef<HTMLButtonElement>(null);
   const quickPanel = useRef<HTMLDivElement>(null);
   useAnchor({ open: quickMenu, trigger: quickButton, panel: quickPanel, at: "top-left", gap: 8 });
-  const [msgOpen, setMsgOpen] = useState(false);
   const [actionBusy, setActionBusy] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -409,22 +408,6 @@ export function ArtifactPdf({
   useEffect(() => {
     events.pdfState.emit({ artifact: id, page, visiblePages });
   }, [id, page, visiblePages]);
-
-  const sendPdfMessage = async (rawBody: string) => {
-    const body = rawBody.trim();
-    if (!threadId || !a || !body) return;
-    setActionBusy("message");
-    setActionError(null);
-    try {
-      const ctx = formatPdfPageContext({ id: a.id, title: a.title, page, visiblePages });
-      await api.send(threadId, `${ctx}\n\n${body}`);
-      setMsgOpen(false);
-    } catch (err) {
-      setActionError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setActionBusy(null);
-    }
-  };
 
   // Listen for actions triggered from the composer toolbar
   useEmitter(events.pdfAction, (ev) => {
@@ -735,157 +718,35 @@ export function ArtifactPdf({
             )}
           </div>
         )}
-        {/* Floating bottom pill in side-panel mode for Message + Zone Comment + Quick Ask */}
         {!boxed && threadId && doc && (
-          <div className="pill-in pointer-events-none absolute inset-x-0 bottom-4 z-30 flex flex-col items-center gap-2 px-3">
-            {msgOpen && (
-              <PdfQuickMessageBox
-                page={page}
-                busy={actionBusy === "message"}
-                onSend={sendPdfMessage}
-                onClose={() => setMsgOpen(false)}
-              />
+          <ArtifactSidePill>
+            <button
+              ref={quickButton}
+              type="button"
+              disabled={actionBusy !== null}
+              onClick={() => setQuickMenu((v) => !v)}
+              className="inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium text-accent-text transition hover:bg-accent-subtle disabled:opacity-50"
+            >
+              {actionBusy ? <Icon icon={CircleNotch} className="size-3.5 animate-spin" /> : <Icon icon={Sparkle} className="size-3.5" />}
+              <span>Preguntar</span>
+            </button>
+            {quickMenu && (
+              <div ref={quickPanel} className="popup fixed z-30 w-52 p-1">
+                <button type="button" onClick={runExplainPage} className={popupRow}>
+                  Explicar página {page}
+                </button>
+                <button type="button" onClick={runSummarizePage} className={popupRow}>
+                  Resumir página {page}
+                </button>
+                <button type="button" onClick={runSummarizeDoc} className={popupRow}>
+                  Resumir documento
+                </button>
+              </div>
             )}
-            <div className="pointer-events-auto relative flex items-center gap-1 rounded-full border border-slate-200/90 bg-white/95 px-1.5 py-1 shadow-lg shadow-slate-900/10 backdrop-blur-sm dark:border-border-strong dark:bg-surface/95 dark:shadow-black/50">
-              <button
-                type="button"
-                onClick={() => { setMsgOpen((v) => !v); setQuickMenu(false); }}
-                title={`Escribir mensaje sobre p. ${page}`}
-                aria-label={`Escribir mensaje sobre p. ${page}`}
-                aria-pressed={msgOpen}
-                className={`inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium transition ${
-                  msgOpen
-                    ? "bg-slate-200/90 text-slate-900 dark:bg-raised dark:text-text"
-                    : "text-slate-600 hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-raised dark:hover:text-text"
-                }`}
-              >
-                <Icon icon={PencilSimple} className="size-3.5" />
-                <span>Mensaje</span>
-              </button>
-              <div className="h-4 w-px bg-slate-200 dark:bg-border-strong" />
-              <button
-                type="button"
-                onClick={() => setZoneMode(!zoneMode)}
-                title={zoneMode ? "Salir de comentar zona" : "Comentar una zona del PDF"}
-                aria-label={zoneMode ? "Salir de comentar zona" : "Comentar una zona del PDF"}
-                aria-pressed={zoneMode}
-                className={`inline-flex size-7 items-center justify-center rounded-full transition ${
-                  zoneMode
-                    ? "bg-accent-subtle text-accent-text"
-                    : "text-slate-600 hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-raised dark:hover:text-text"
-                }`}
-              >
-                <Icon icon={ChatCircle} weight={zoneMode ? "fill" : "regular"} className="size-4" />
-              </button>
-              <div className="h-4 w-px bg-slate-200 dark:bg-border-strong" />
-              <button
-                ref={quickButton}
-                type="button"
-                disabled={actionBusy !== null}
-                onClick={() => { setQuickMenu((v) => !v); setMsgOpen(false); }}
-                className="inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium text-accent-text transition hover:bg-accent-subtle disabled:opacity-50"
-              >
-                {actionBusy && actionBusy !== "message" ? <Icon icon={CircleNotch} className="size-3.5 animate-spin" /> : <Icon icon={Sparkle} className="size-3.5" />}
-                <span>Preguntar</span>
-              </button>
-              {quickMenu && (
-                <div ref={quickPanel} className="popup fixed z-30 w-52 p-1">
-                  <button type="button" onClick={runExplainPage} className={popupRow}>
-                    Explicar página {page}
-                  </button>
-                  <button type="button" onClick={runSummarizePage} className={popupRow}>
-                    Resumir página {page}
-                  </button>
-                  <button type="button" onClick={runSummarizeDoc} className={popupRow}>
-                    Resumir documento
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
+          </ArtifactSidePill>
         )}
       </div>
     </div>
-  );
-}
-
-// PdfQuickMessageBox is the small floating box of the side panel that sends
-// one message about what is open; placeholder names it (a page, a board).
-export function PdfQuickMessageBox({
-  page,
-  placeholder,
-  busy,
-  onSend,
-  onClose,
-}: {
-  page?: number;
-  placeholder?: string;
-  busy: boolean;
-  onSend: (text: string) => Promise<void>;
-  onClose: () => void;
-}) {
-  const [draft, setDraft] = useState("");
-  const mobile = useMobile();
-  const formRef = useRef<HTMLFormElement>(null);
-  const area = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => {
-    const onDown = (e: PointerEvent) => {
-      if (formRef.current && !formRef.current.contains(e.target as Node)) {
-        onClose();
-      }
-    };
-    document.addEventListener("pointerdown", onDown);
-    return () => document.removeEventListener("pointerdown", onDown);
-  }, [onClose]);
-  const submit = () => {
-    if (draft.trim() && !busy) void onSend(draft);
-  };
-  const dictation = useLocalDictation(draft, setDraft, area, { onEnter: submit });
-
-  return (
-    <form
-      ref={formRef}
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (dictation.active) {
-          dictation.finishAndSubmit((t) => { if (t.trim() && !busy) void onSend(t); });
-          return;
-        }
-        submit();
-      }}
-      className="pointer-events-auto flex w-full max-w-sm items-center gap-1 rounded-2xl max-sm:items-end max-sm:gap-3 max-sm:rounded-[1.75rem] max-sm:p-[9px] max-sm:pl-4 border border-slate-200/90 bg-white/95 py-1.5 pl-3 pr-1.5 shadow-xl shadow-slate-900/10 backdrop-blur-sm dark:border-border-strong dark:bg-surface/95 dark:shadow-black/50"
-    >
-      <textarea
-        ref={area}
-        autoFocus
-        rows={1}
-        data-panel-focus
-        value={dictation.value}
-        readOnly={dictation.active}
-        onChange={(e) => setDraft(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Escape") {
-            e.preventDefault();
-            onClose();
-          } else if (e.key === "Enter" && !e.shiftKey) {
-            e.preventDefault();
-            if (dictation.active) dictation.finishAndSubmit((t) => { if (t.trim() && !busy) void onSend(t); });
-            else submit();
-          }
-        }}
-        placeholder={dictation.active ? "Escuchando…" : placeholder ?? `Mensaje sobre p. ${page}…`}
-        className="min-w-0 flex-1 resize-none border-0 bg-transparent py-1 text-xs leading-5 max-sm:py-1.5 max-sm:text-[1.0625rem] max-sm:leading-6 text-slate-900 placeholder:text-slate-400 !outline-none focus:ring-0 dark:text-text dark:placeholder:text-muted"
-      />
-      <DictationMic round="phone" dictation={dictation} disabled={busy} />
-      <button
-        type="submit"
-        disabled={(!draft.trim() && !dictation.active) || busy}
-        aria-label={placeholder ? "Enviar mensaje" : "Enviar mensaje sobre esta página"}
-        className={mobile ? mobileSendButton : iconButton}
-      >
-        {busy ? <Icon icon={CircleNotch} className="size-4 animate-spin" /> : <Icon icon={ArrowUp} className="size-4" />}
-      </button>
-    </form>
   );
 }
 

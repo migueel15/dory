@@ -1,11 +1,8 @@
-import { ChatCircle } from "@phosphor-icons/react";
 import type { RefObject } from "react";
 import type { Artifact } from "../../api/client";
-import { Icon } from "../../components/icon";
 import { ZoneCommentLayer } from "../../components/zone-comment";
 import { captureImageZone, type NormalizedRect } from "../../lib/zone-capture";
 import { useArtifactActions } from "./artifact-actions";
-import { ArtifactSidePill, artifactSidePillButton, artifactSidePillIdle } from "./artifact-side-pill";
 
 // The words of the code under a dragged zone, including wrapped lines.
 function textInBox(root: Element, box: DOMRect) {
@@ -56,22 +53,4 @@ export function ArtifactAppComments({ artifact, stage, preview }: {
     }
   };
   return <ZoneCommentLayer active sourceLabel={artifact.title} describe={describe} onCancel={() => setActive(false)} onQuote={submit} />;
-}
-
-// ArtifactCommentPill is the quick message and the comment button of the side panel.
-export function ArtifactCommentPill({ artifact, threadId }: { artifact: Artifact; threadId: string }) {
-  const { active, setActive } = useArtifactActions();
-  if (artifact.archived_at) return null;
-  return (
-    <ArtifactSidePill threadId={threadId} artifact={artifact} onOpenMessage={() => setActive(false)}
-      actions={
-        <button type="button" aria-pressed={active} onClick={() => setActive(!active)}
-          title={active ? "Dejar de comentar" : "Comentar una zona"}
-          className={`${artifactSidePillButton} ${active ? "bg-accent-subtle text-accent-text" : artifactSidePillIdle}`}>
-          <Icon icon={ChatCircle} weight={active ? "fill" : "regular"} className="size-4" />
-          <span>Comentar</span>
-        </button>
-      }
-    />
-  );
 }

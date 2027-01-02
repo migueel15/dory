@@ -21,7 +21,7 @@ import { discardEmptySide,openSide,takeSideFocus,useOpenConversation } from "../
 import { addDraftQuote,removeDraftQuotes,useDraftQuotes } from "../../lib/draft-quotes";
 import { storage,storageKeys } from "../../lib/storage";
 import { useSwipeDrawer } from "../../lib/swipe";
-import { useMobile } from "../../lib/use-mobile";
+import { useMobile, usePanelCovers } from "../../lib/use-mobile";
 import { useSettled } from "../../lib/use-settled";
 import { events } from "../../lib/store";
 import { hasWindowClose } from "../../lib/window-close";
@@ -95,9 +95,8 @@ function ThreadContent({ threadId }: { threadId: string }) {
   const fullArtifact = !!panel.full;
   // The box over the artifact writes to this same thread, so the chat leaves once it is covered.
   const chatCovered = useSettled(fullArtifact, PANEL_MOVE_MS) && fullArtifact;
-  // On phones the panel covers it as well. There the chat stays, to come back to where it was, without its box.
-  const mobile = useMobile();
-  const boxCovered = mobile && panel.open && !!artifactOf(panel.shown) && swipeProgress === null;
+  // In a narrow window the panel covers it as well. There the chat stays, to come back to where it was, without its box.
+  const boxCovered = usePanelCovers() && panel.open && !!artifactOf(panel.shown) && swipeProgress === null;
   const boxAway = useSettled(boxCovered, PANEL_MOVE_MS) && boxCovered;
   const artifactFace = useArtifactTabs(threadId, panel.tabs);
   // The agent opens or closes a device tab; the user watches what it does.

@@ -16,7 +16,7 @@ import { PanelBar } from "../thread/panel-bar";
 // at both ends of its header; top says it fills
 // the screen, with the header at the top of the window and the box of the thread
 // floating over the bottom. boxed says that box is there, in full screen and in
-// the panel of a phone; without it the panel has its pill. titled says that its tab or lead already has
+// a panel that covers the chat; without it the panel has its pill. titled says that its tab or lead already has
 // its icon and title, so here they only show to rename it.
 export type ArtifactViewProps = { id: string; threadId?: string; lead?: ReactNode; actions?: ReactNode; more?: ContextAction[]; top?: boolean; boxed?: boolean; titled?: boolean };
 

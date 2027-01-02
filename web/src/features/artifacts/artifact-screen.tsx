@@ -9,7 +9,7 @@ import { qk } from "../../api/queries/keys";
 import type { ContextAction } from "../../components/context-menu";
 import { Icon } from "../../components/icon";
 import { ErrorText,iconButton } from "../../components/ui";
-import { useMobile } from "../../lib/use-mobile";
+import { usePanelCovers } from "../../lib/use-mobile";
 import { useSettled } from "../../lib/use-settled";
 import { PANEL_MOVE_MS } from "../thread/panel-state";
 import { useFoldedTools } from "../thread/panel-bar";
@@ -64,9 +64,9 @@ export function ArtifactScreen({ id, kind, threadId, full, closed = false, title
   const a = useArtifact(id).data;
   const pdf = useActivePdfContext(a, initialPage);
   const live = !!a && !a.archived_at;
-  // On phones the panel covers the chat too, so it has the same box.
-  const mobile = useMobile();
-  const boxed = full || (mobile && !!threadId);
+  // In a narrow window the panel covers the chat too, so it has the same box.
+  const covers = usePanelCovers();
+  const boxed = full || (covers && !!threadId);
   const gone = useSettled(closed, PANEL_MOVE_MS) && closed;
   // The box only opens out of the pill when the view was in the panel before.
   const [startedFull] = useState(full);
@@ -101,7 +101,7 @@ export function ArtifactScreen({ id, kind, threadId, full, closed = false, title
           <ArtifactBody id={id} kind={kind} threadId={threadId} top={full} boxed={boxed} titled={titled} lead={lead} actions={actions}
             more={full ? inFull : folded ? panelActions : undefined} initialPage={initialPage} onPageChange={onPageChange} />
         </div>
-        {boxed && !gone && live && box && <FloatingBox grow={moved && !mobile}>{box}</FloatingBox>}
+        {boxed && !gone && live && box && <FloatingBox grow={moved && !covers}>{box}</FloatingBox>}
       </div>
     </ArtifactActionScope>
   );
