@@ -47,7 +47,7 @@ export function CaptainPill({ threadId, status, compact = false, open, setOpen, 
   const label = `Capitán · ${summary.line}`;
   return (
     <div ref={wrap} className={`flex items-center ${mobile ? "min-w-0 shrink" : "shrink-0"}`}>
-      <button ref={button} type="button" onClick={() => setOpen(!open)} title={label} aria-label={label} aria-haspopup="dialog" aria-expanded={open} className={headerPill(mobile, open)}>
+      <button ref={button} type="button" onClick={() => setOpen(!open)} title={label} aria-label={label} aria-haspopup="dialog" aria-expanded={open} className={headerPill(mobile, open, compact)}>
         {/* The narrowest phones keep the room for the words. */}
         {!compact && <Icon icon={Compass} className="size-4 shrink-0 text-accent-mark max-[24rem]:hidden" />}
         <Icon icon={needsYou ? WarningCircle : UsersThree} className={`size-3.5 shrink-0 ${tone}`} />

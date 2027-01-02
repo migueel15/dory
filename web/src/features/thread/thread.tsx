@@ -347,7 +347,7 @@ function Header({ threadId, panel, showInternal, setShowInternal }: { threadId: 
   const taskOpen = cards.task, captainOpen = cards.captain;
   const captain = isCaptain(t);
   // Beside an open panel there may be no room for the words of the captain pill.
-  const [titleRef, narrowTitle] = useNarrow(304);
+  const [titleRef, narrowTitle] = useNarrow(19);
   const saveTitle = () => { setEditing(false); menu.renameTo(title); };
   const renameForm = (
     <form className="min-w-0 flex-1" onSubmit={(e) => { e.preventDefault(); saveTitle(); }}>
@@ -369,7 +369,7 @@ function Header({ threadId, panel, showInternal, setShowInternal }: { threadId: 
     </div>
   );
   return (
-    <div className={`relative z-20 flex shrink-0 items-center gap-2 max-sm:pointer-events-none max-sm:-mt-1 max-sm:mb-1 max-sm:h-12 max-sm:pl-14 max-sm:pr-14 sm:pb-2 sm:pl-3 ${hasWindowClose ? "sm:pr-[6.5rem]" : "sm:pr-11"} transition-[padding,margin] duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none sm:-mt-2 ${panel.open ? "lg:!pr-1" : ""} ${panel.open ? "sm:mr-[7px] lg:mr-0" : "sm:mr-[7px]"}`}>
+    <div className={`relative z-20 flex shrink-0 items-center gap-2 max-sm:pointer-events-none max-sm:-mt-1 max-sm:mb-1 max-sm:h-12 max-sm:pl-14 max-sm:pr-14 sm:pb-2 sm:pl-3 ${hasWindowClose ? "sm:pr-[6.5rem]" : "sm:pr-11"} transition-[padding,margin] duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none sm:-mt-2 ${panel.open ? "lg:!pr-1" : ""} ${panel.open ? "sm:mr-[7px] lg:mr-0" : "sm:mr-[7px]"} ${captain && !mobile ? `[&>:is(a,span)]:shrink-[999] [&>:is(a,span)]:overflow-hidden ${narrowTitle ? "[&>a]:px-0" : ""}` : ""}`}>
       {t && !mobile && features.workspace && (project ? (
         <span className="flex min-w-0 max-w-[40%] shrink items-center gap-2 text-slate-500 dark:text-muted" title={project.name} onContextMenu={(e) => { e.preventDefault(); setProjectMenu({ x: e.clientX, y: e.clientY }); }}>
           <ProjectIcon project={project} />
@@ -411,7 +411,8 @@ function Header({ threadId, panel, showInternal, setShowInternal }: { threadId: 
         <><h1 className="sr-only">{t.title || "Hilo"}</h1><div className="flex min-w-0 flex-1 justify-center">{captain && <CaptainPill threadId={threadId} status={t.captain_status} open={captainOpen} setOpen={setCaptainOpen} showInternal={showInternal} setShowInternal={setShowInternal} onOpenCrew={() => showPanelTab(threadId, "crew")} />}</div></>
       ) : captain ? (
         // The title gives way to the pill, which never shrinks over the buttons.
-        <div ref={titleRef} className="flex min-w-12 flex-1 items-center gap-2">
+        // The grid's narrowest size is the pill and the gap: the title counts for nothing there.
+        <div ref={titleRef} className={`grid flex-[1_1_14rem] items-center justify-start gap-2 ${editing ? "grid-cols-[minmax(0,1fr)_auto]" : "grid-cols-[minmax(0,max-content)_auto]"}`}>
           {editing ? renameForm : titleHeading}
           <CaptainPill threadId={threadId} status={t.captain_status} compact={narrowTitle} open={captainOpen} setOpen={setCaptainOpen} showInternal={showInternal} setShowInternal={setShowInternal} onOpenCrew={() => showPanelTab(threadId, "crew")} />
         </div>
@@ -457,18 +458,18 @@ function SideOrigin({ id, hostId }: { id: string; hostId: string }) {
   );
 }
 
-// useNarrow tells whether the element it is given to is narrower than width px.
-function useNarrow(width: number) {
+// useNarrow tells whether the element it is given to is narrower than rems of the interface font.
+function useNarrow(rems: number) {
   const [el, setEl] = useState<HTMLElement | null>(null);
   const [narrow, setNarrow] = useState(false);
   useLayoutEffect(() => {
     if (!el) return;
-    const measure = () => setNarrow(el.clientWidth < width);
+    const measure = () => setNarrow(el.clientWidth < rems * parseFloat(getComputedStyle(document.documentElement).fontSize));
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [el, width]);
+  }, [el, rems]);
   return [setEl, narrow] as const;
 }
 
