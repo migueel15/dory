@@ -14,7 +14,7 @@ import { Sheet } from "../../components/sheet";
 import { Button, ErrorText, Notice, SearchInput, Segmented, Textarea, iconButton, popupRow } from "../../components/ui";
 import { useAnchor } from "../../lib/anchor";
 import { useMobile } from "../../lib/use-mobile";
-import { canAssignToCaptain, captainCrewSummary, groupCaptainCrew } from "./captain";
+import { canAssignToCaptain, captainCrewSummary, groupCaptainCrew, isFinished } from "./captain";
 import { showSideTab } from "./side-panel";
 import { StatusDot } from "./thread";
 
@@ -32,7 +32,7 @@ export function CaptainCrewPanel({ captainId, active }: { captainId: string; act
   const groups = useMemo(() => groupCaptainCrew(crew, needsAttention), [crew]);
 
   const [view, setView] = useState<"crew" | "instructions">("crew");
-  const [archivedOpen, setArchivedOpen] = useState(false);
+  const [finishedOpen, setFinishedOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [assignError, setAssignError] = useState<unknown>(null);
@@ -165,7 +165,8 @@ export function CaptainCrewPanel({ captainId, active }: { captainId: string; act
   const renderRow = (member: Thread) => {
     const proj = member.project_id ? projectMap.get(member.project_id) : undefined;
     const pending = member.pending_questions ?? 0;
-    const metaParts = [proj, member.model || member.provider, pending > 0 ? (pending === 1 ? "1 pregunta" : `${pending} preguntas`) : ""].filter(Boolean);
+    const done = isFinished(member) ? (member.archived_at ? "Archivado" : "Terminado") : "";
+    const metaParts = [done, proj, member.model || member.provider, pending > 0 ? (pending === 1 ? "1 pregunta" : `${pending} preguntas`) : ""].filter(Boolean);
     return (
       <div key={member.id} className="group flex min-h-[2.75rem] items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-slate-100 max-sm:min-h-11 dark:hover:bg-raised">
         <button
@@ -343,18 +344,18 @@ export function CaptainCrewPanel({ captainId, active }: { captainId: string; act
                   {groups.idle.map(renderRow)}
                 </section>
               )}
-              {groups.archived.length > 0 && (
+              {groups.finished.length > 0 && (
                 <section className="space-y-0.5">
                   <button
                     type="button"
-                    onClick={() => setArchivedOpen((v) => !v)}
-                    aria-expanded={archivedOpen}
+                    onClick={() => setFinishedOpen((v) => !v)}
+                    aria-expanded={finishedOpen}
                     className="flex w-full items-center gap-1 rounded-md px-2 py-1 text-left text-xs font-medium text-slate-500 hover:bg-slate-100 max-sm:min-h-11 dark:text-muted dark:hover:bg-raised"
                   >
-                    <Icon icon={CaretRight} className={`size-3.5 shrink-0 transition-transform ${archivedOpen ? "rotate-90" : ""}`} />
-                    <span>Archivados ({groups.archived.length})</span>
+                    <Icon icon={CaretRight} className={`size-3.5 shrink-0 transition-transform ${finishedOpen ? "rotate-90" : ""}`} />
+                    <span>Terminados ({groups.finished.length})</span>
                   </button>
-                  {archivedOpen && groups.archived.map(renderRow)}
+                  {finishedOpen && groups.finished.map(renderRow)}
                 </section>
               )}
             </>

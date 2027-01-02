@@ -24,7 +24,8 @@ const primaryStyles: Record<"ready" | "merge", string> = {
   merge: `${primaryBase} bg-success text-white shadow-xs hover:bg-success dark:text-white dark:hover:bg-success`,
 };
 
-export function ThreadPull({ pr, history, visible = true }: { pr: CardPull; history: boolean; visible?: boolean }) {
+// caption says which thread a pull request comes from, in a list of several.
+export function ThreadPull({ pr, history, visible = true, caption, onActed }: { pr: CardPull; history: boolean; visible?: boolean; caption?: string; onActed?: () => void }) {
   const qc = useQueryClient();
   const [armed, setArmed] = useState<Action>();
   useEffect(() => {
@@ -74,6 +75,7 @@ export function ThreadPull({ pr, history, visible = true }: { pr: CardPull; hist
   }
   const act = useGithubAct<Action>(pr.repo, "pulls", pr.number, type => ({ type }), {
     onSuccess: async () => {
+      onActed?.();
       await Promise.all([qk.board(), qk.card(), qk.github(), qk.githubDetail(pr.repo, "pulls", pr.number)]
         .map(queryKey => qc.invalidateQueries({ queryKey })));
     },
@@ -93,6 +95,7 @@ export function ThreadPull({ pr, history, visible = true }: { pr: CardPull; hist
   return <div className="rounded-lg px-1.5 py-1.5 transition-colors hover:bg-slate-100 dark:hover:bg-raised">
     {route ? <Link to="/github/$owner/$repo/$kind/$number" params={route} title={title}
       className={`${link} hover:underline`}>{heading}</Link> : <div className={link}>{heading}</div>}
+    {caption && <p className="ml-[1.625rem] truncate text-xs text-slate-500 dark:text-muted" title={caption}>{caption}</p>}
     <div className="ml-[1.625rem] flex min-h-6 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 dark:text-muted">
       <span className="tabular-nums" title={`${pr.repo} · ${status}`}>#{pr.number}</span>
       {warning && <span title={warning}><Icon icon={Warning} aria-label={warning} className="size-3.5 text-warning-text" /></span>}

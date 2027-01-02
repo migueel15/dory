@@ -4,6 +4,9 @@ import assert from "node:assert/strict";
 import {
   canAssignToCaptain,
   canBeCaptain,
+  captainAttention,
+  captainPullSource,
+  sortCaptainPulls,
   captainCrewSummary,
   captainPillCount,
   captainPillLabel,
@@ -64,7 +67,7 @@ test("captainCrewSummary formats Spanish compact summary", () => {
   assert.equal(s.total, 3);
   assert.equal(s.needsYou, 1);
   assert.equal(s.working, 2);
-  assert.equal(s.archived, 1);
+  assert.equal(s.finished, 1);
   assert.equal(s.line, "1 te necesita · 2 en curso");
 });
 
@@ -80,7 +83,7 @@ test("groupCaptainCrew groups and sorts by recency", () => {
   assert.deepEqual(g.needsYou.map((x) => x.id), ["wait"]);
   assert.deepEqual(g.working.map((x) => x.id), ["work"]);
   assert.deepEqual(g.idle.map((x) => x.id), ["idle-new", "idle-old"]);
-  assert.deepEqual(g.archived.map((x) => x.id), ["arch"]);
+  assert.deepEqual(g.finished.map((x) => x.id), ["arch"]);
 });
 
 test("filterCaptainMessages filters internal noise and keeps fallback assistant turns", () => {
@@ -120,4 +123,51 @@ test("captainPillCount keeps the number of the most urgent part", () => {
   assert.equal(captainPillCount({ needsYou: 0, working: 2, total: 5 }), "2");
   assert.equal(captainPillCount({ needsYou: 0, working: 0, total: 5 }), "5");
   assert.equal(captainPillCount({ needsYou: 0, working: 0, total: 0 }), "");
+});
+
+test("settled threads are finished unless they work again", () => {
+  const crew = [
+    { id: "done", status: "idle", settled_at: "2026-01-01T00:00:00Z" },
+    { id: "done-failed", status: "error", settled_at: "2026-01-01T00:00:00Z" },
+    { id: "again", status: "working", settled_at: "2026-01-01T00:00:00Z" },
+    { id: "rest", status: "idle" },
+    { id: "ask", status: "idle", pending_questions: 1 },
+  ];
+  const g = groupCaptainCrew(crew);
+  assert.deepEqual(g.finished.map((x) => x.id), ["done", "done-failed"]);
+  assert.deepEqual(g.working.map((x) => x.id), ["again"]);
+  assert.deepEqual(g.idle.map((x) => x.id), ["rest"]);
+  assert.deepEqual(g.needsYou.map((x) => x.id), ["ask"]);
+  assert.equal(captainCrewSummary([crew[0]]).line, "Sin hilos activos");
+});
+
+test("captainAttention spells out the request, the error or where to answer", () => {
+  const waiting = { id: "a", status: "waiting" };
+  const requests = [
+    { thread_id: "a", request: { kind: "question", questions: [{ question: "¿Seguimos?" }] } },
+    { thread_id: "a", request: { kind: "secret", questions: null, secret: { label: "Token" } } },
+  ];
+  assert.deepEqual(captainAttention(waiting, requests, []), { text: "¿Seguimos?", tone: "warning", more: 1 });
+  assert.equal(captainAttention(waiting, requests.slice(1), []).text, "Token");
+  assert.equal(captainAttention(waiting, [{ thread_id: "a", request: { kind: "permission", questions: null } }], []).text, "Pide permiso");
+  assert.deepEqual(captainAttention({ id: "b", status: "error" }, requests, [{ thread_id: "b", text: "Sin cuota" }]), { text: "Sin cuota", tone: "danger", more: 0 });
+  assert.equal(captainAttention({ id: "c", status: "waiting" }, requests, []).text, "Responde en el hilo");
+});
+
+test("sortCaptainPulls puts what asks for action first and closed last", () => {
+  const pr = (number, extra) => ({ repo: "o/r", number, state: "open", ...extra });
+  const sorted = sortCaptainPulls([
+    pr(1, { state: "merged" }),
+    pr(2, { state: "draft" }),
+    pr(3, {}),
+    pr(4, { ci_failed: 1 }),
+    pr(5, { ci_pending: 1 }),
+    pr(6, { state: "closed" }),
+  ]);
+  assert.deepEqual(sorted.map((x) => x.number), [4, 3, 5, 2, 1, 6]);
+});
+
+test("captainPullSource names the threads of a pull request", () => {
+  const crew = [{ id: "a", title: "Backend" }];
+  assert.equal(captainPullSource({ thread_ids: ["cap", "a", "gone"] }, crew, "cap"), "Capitán, Backend");
 });

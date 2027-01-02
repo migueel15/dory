@@ -1,11 +1,11 @@
-import type { Message, Thread } from "../../api/types.gen.js";
+import type { CaptainCrewError, CaptainCrewRequest, CardPull, Message, Thread } from "../../api/types.gen.js";
 
 export type CaptainCrewSummary = {
   total: number;
   needsYou: number;
   working: number;
   idle: number;
-  archived: number;
+  finished: number;
   line: string;
 };
 
@@ -13,7 +13,7 @@ export type CaptainCrewGroups = {
   needsYou: Thread[];
   working: Thread[];
   idle: Thread[];
-  archived: Thread[];
+  finished: Thread[];
 };
 
 export type CrewCounts = {
@@ -40,6 +40,12 @@ function threadRecency(t: Thread): string {
   return t.last_activity_at ?? t.created_at ?? "";
 }
 
+// isFinished tells whether a crew thread is done: archived, or marked as done
+// and not working again.
+export function isFinished(t: Pick<Thread, "archived_at" | "settled_at" | "status">): boolean {
+  return !!t.archived_at || (!!t.settled_at && t.status !== "working");
+}
+
 function defaultNeedsAttention(t: Thread): boolean {
   return !t.archived_at && !t.settled_at && (t.status === "waiting" || t.status === "error" || (t.pending_questions ?? 0) > 0);
 }
@@ -61,31 +67,18 @@ export function captainCrewSummary(
   crew: Thread[],
   needsAttentionFn: (t: Thread) => boolean = defaultNeedsAttention,
 ): CaptainCrewSummary {
-  let needsYou = 0;
-  let working = 0;
-  let idle = 0;
-  let archived = 0;
-
-  for (const t of crew) {
-    if (t.archived_at) {
-      archived += 1;
-    } else if (needsAttentionFn(t)) {
-      needsYou += 1;
-    } else if (t.status === "working") {
-      working += 1;
-    } else {
-      idle += 1;
-    }
-  }
-
-  const total = crew.length - archived;
+  const groups = groupCaptainCrew(crew, needsAttentionFn);
+  const needsYou = groups.needsYou.length;
+  const working = groups.working.length;
+  const finished = groups.finished.length;
+  const total = crew.length - finished;
   return {
     total,
     needsYou,
     working,
-    idle,
-    archived,
-    line: formatCrewCounts({ total, working, needsYou }),
+    idle: groups.idle.length,
+    finished,
+    line: total === 0 && finished > 0 ? "Sin hilos activos" : formatCrewCounts({ total, working, needsYou }),
   };
 }
 
@@ -107,10 +100,10 @@ export function groupCaptainCrew(
   const needsYou: Thread[] = [];
   const working: Thread[] = [];
   const idle: Thread[] = [];
-  const archived: Thread[] = [];
+  const finished: Thread[] = [];
 
   for (const t of crew) {
-    if (t.archived_at) archived.push(t);
+    if (isFinished(t)) finished.push(t);
     else if (needsAttentionFn(t)) needsYou.push(t);
     else if (t.status === "working") working.push(t);
     else idle.push(t);
@@ -120,9 +113,61 @@ export function groupCaptainCrew(
   needsYou.sort(byRecency);
   working.sort(byRecency);
   idle.sort(byRecency);
-  archived.sort(byRecency);
+  finished.sort(byRecency);
 
-  return { needsYou, working, idle, archived };
+  return { needsYou, working, idle, finished };
+}
+
+export type CaptainAttention = {
+  text: string;
+  tone: "warning" | "danger";
+  // Other requests of the same thread that the row does not spell out.
+  more: number;
+};
+
+// captainAttention is what a thread of the crew needs from the user, in words.
+export function captainAttention(
+  t: Thread,
+  requests: CaptainCrewRequest[],
+  errors: CaptainCrewError[],
+): CaptainAttention {
+  const own = requests.filter((r) => r.thread_id === t.id);
+  const first = own[0]?.request;
+  if (first) {
+    const asked = first.kind === "secret" ? first.secret?.label : first.questions?.[0]?.question;
+    const fallback = first.kind === "permission" ? "Pide permiso" : first.kind === "secret" ? "Pide un dato secreto" : "Tiene una pregunta";
+    return { text: asked?.trim() || fallback, tone: "warning", more: own.length - 1 };
+  }
+  const failed = t.status === "error";
+  if (failed) {
+    const text = errors.find((e) => e.thread_id === t.id)?.text.trim();
+    return { text: text || "El hilo ha fallado", tone: "danger", more: 0 };
+  }
+  // A member on another node sends its state but not the text of its requests.
+  return { text: "Responde en el hilo", tone: "warning", more: 0 };
+}
+
+// pullRank orders pull requests by what the user can do with them.
+function pullRank(pr: CardPull): number {
+  if (pr.state === "merged") return 5;
+  if (pr.state === "closed") return 6;
+  if (pr.state === "draft") return 3;
+  if (pr.state !== "open") return 4;
+  if (pr.mergeable === "CONFLICTING" || pr.review_decision === "CHANGES_REQUESTED" || !!pr.ci_failed) return 0;
+  if (pr.review_decision === "REVIEW_REQUIRED" || !!pr.ci_pending) return 2;
+  return 1;
+}
+
+export function sortCaptainPulls(pulls: CardPull[]): CardPull[] {
+  return [...pulls].sort((a, b) => pullRank(a) - pullRank(b) || (b.updated_at ?? "").localeCompare(a.updated_at ?? "") || b.number - a.number);
+}
+
+// captainPullSource names the crew threads a pull request comes from.
+export function captainPullSource(pr: CardPull, crew: Thread[], captainId: string): string {
+  return (pr.thread_ids ?? [])
+    .map((id) => (id === captainId ? "Capitán" : crew.find((t) => t.id === id)?.title ?? ""))
+    .filter(Boolean)
+    .join(", ");
 }
 
 function isQuestionMessage(m: Message): boolean {
