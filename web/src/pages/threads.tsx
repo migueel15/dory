@@ -363,7 +363,7 @@ export function ThreadList({ drawer, folded = false, onFold, brand, top, nav, bo
           {/* Captains head the list, pinned first, each over a stack that stands for its crew. They take no
               part in dragging, and the list stays even empty, so the virtual one below notices its height. */}
           <ul>
-            {captains.map(item => <li key={item.thread.id} className="relative pb-2.5">
+            {captains.map(item => <li key={item.thread.id} className="relative pb-5">
               <div className="captain-stack">{threadCard(item)}</div>
             </li>)}
           </ul>
