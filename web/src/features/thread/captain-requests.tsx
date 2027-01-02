@@ -12,7 +12,7 @@ import { showSideTab } from "./side-panel";
 export function CaptainRequests({ captainId, requests }: { captainId: string; requests: CaptainCrewRequest[] }) {
   if (!requests.length) return null;
   return (
-    <div className="mx-auto w-full max-w-[55.2rem] space-y-2 px-2 pb-2 sm:px-6">
+    <div className="mx-auto w-full max-w-[55.2rem] space-y-2 px-2 pb-2 sm:px-6 max-sm:max-h-[40dvh] max-sm:overflow-y-auto">
       {requests.map((item) => (
         <CaptainRequestCard key={`${item.thread_id}:${item.request.id}`} captainId={captainId} item={item} />
       ))}
@@ -188,7 +188,7 @@ function CaptainRequestCard({ captainId, item }: { captainId: string; item: Capt
                         key={opt.label}
                         type="button"
                         onClick={() => toggleOption(qi, opt.label, q.multi_select)}
-                        className={`inline-flex h-9 max-sm:min-h-11 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition-colors ${
+                        className={`inline-flex h-9 max-sm:min-h-11 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium ${
                           active
                             ? "border-transparent bg-accent-subtle text-accent-text dark:text-white"
                             : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-border dark:bg-surface dark:text-text-secondary dark:hover:bg-raised"

@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { CaretRight, DotsThree, Plus, SidebarSimple, Stop, UserMinus, Archive, ArrowSquareOut } from "@phosphor-icons/react";
+import { CaretRight, DotsThree, SidebarSimple, Stop, UserMinus, Archive, ArrowSquareOut } from "@phosphor-icons/react";
 import { api, type Thread } from "../../api/client";
 import { qk } from "../../api/queries/keys";
 import { useProjects } from "../../api/queries/hooks";
@@ -191,9 +191,8 @@ export function CaptainCrewPanel({ captainId, active }: { captainId: string; act
           <Button
             variant="ghost"
             onClick={() => setPickerOpen((v) => !v)}
-            className="h-8 gap-1 px-2.5 text-xs max-sm:min-h-11"
+            className="h-8 px-2.5 text-xs max-sm:min-h-11"
           >
-            <Icon icon={Plus} className="size-3.5" />
             Asignar hilo
           </Button>
           {!mobile && pickerOpen && (

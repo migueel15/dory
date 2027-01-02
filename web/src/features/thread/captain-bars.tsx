@@ -32,43 +32,45 @@ export function CaptainStatusBar({
 
   return (
     <div
-      className={`relative z-20 flex shrink-0 items-center justify-between gap-2 border-b border-slate-200 px-3 py-1.5 dark:border-border ${
+      className={`pointer-events-none relative z-20 shrink-0 ${
         underHeader ? "max-sm:mt-[calc(3.75rem_+_var(--safe-top))]" : ""
       }`}
     >
-      <div className="flex min-w-0 items-center gap-1.5">
-        <Icon icon={Compass} className="size-4 shrink-0 text-accent-mark" />
-        <span className="truncate text-xs font-medium text-slate-700 dark:text-text-secondary">
-          {status || "Capitán"}
-        </span>
-      </div>
-      <div className="flex shrink-0 items-center gap-1">
-        <button
-          type="button"
-          onClick={onOpenCrew}
-          className={`inline-flex h-7 max-sm:h-9 items-center gap-1.5 rounded-md px-2 text-xs font-medium tabular-nums hover:bg-slate-100 dark:hover:bg-raised ${crewTone}`}
-        >
-          <Icon icon={UsersThree} className="size-3.5 shrink-0" />
-          <span>{crewSummary.line}</span>
-        </button>
-        <button
-          type="button"
-          aria-pressed={showInternal}
-          onClick={onToggleInternal}
-          className={`h-7 max-sm:h-9 rounded-md px-2 text-xs transition-colors ${
-            showInternal
-              ? "bg-slate-100 font-medium text-slate-900 dark:bg-raised dark:text-text"
-              : "text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-muted dark:hover:bg-raised dark:hover:text-text"
-          }`}
-        >
-          {showInternal ? "Solo respuestas" : "Actividad interna"}
-        </button>
+      <div className="pointer-events-auto mx-auto flex w-full max-w-[55.2rem] flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-2 py-1.5 sm:px-6 dark:border-border dark:bg-canvas">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <Icon icon={Compass} className="size-4 shrink-0 text-accent-mark" />
+          <span className="truncate text-xs font-medium text-slate-700 dark:text-text-secondary">
+            {status || "Capitán"}
+          </span>
+        </div>
+        <div className="flex shrink-0 items-center gap-1">
+          <button
+            type="button"
+            onClick={onOpenCrew}
+            className={`inline-flex h-7 max-sm:h-9 items-center gap-1.5 rounded-md px-2 text-xs font-medium tabular-nums hover:bg-slate-100 dark:hover:bg-raised ${crewTone}`}
+          >
+            <Icon icon={UsersThree} className="size-3.5 shrink-0" />
+            <span>{crewSummary.line}</span>
+          </button>
+          <button
+            type="button"
+            aria-pressed={showInternal}
+            onClick={onToggleInternal}
+            className={`h-7 max-sm:h-9 rounded-md px-2 text-xs ${
+              showInternal
+                ? "bg-slate-100 font-medium text-slate-900 dark:bg-raised dark:text-text"
+                : "text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-muted dark:hover:bg-raised dark:hover:text-text"
+            }`}
+          >
+            {showInternal ? "Solo respuestas" : "Actividad interna"}
+          </button>
+        </div>
       </div>
     </div>
   );
 }
 
-export function CaptainWorkerBar({ thread }: { thread: Thread }) {
+export function CaptainWorkerBar({ thread, underHeader = false }: { thread: Thread; underHeader?: boolean }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const captainId = thread.captain_id ?? "";
@@ -88,28 +90,34 @@ export function CaptainWorkerBar({ thread }: { thread: Thread }) {
   };
 
   return (
-    <div className="relative z-20 flex shrink-0 items-center justify-between gap-2 border-b border-slate-200 px-3 py-1.5 dark:border-border">
-      <div className="flex min-w-0 items-center gap-1.5">
-        <Icon icon={Compass} className="size-4 shrink-0 text-accent-mark" />
-        <span className="truncate text-xs text-slate-600 dark:text-text-secondary">
-          Gestionado por <span className="font-medium text-slate-900 dark:text-text">{title}</span>
-        </span>
-      </div>
-      <div className="flex shrink-0 items-center gap-1">
-        <button
-          type="button"
-          onClick={() => void navigate({ to: "/threads/$threadId", params: { threadId: captainId } })}
-          className="h-7 max-sm:h-9 rounded-md px-2 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-raised"
-        >
-          Ir al capitán
-        </button>
-        <button
-          type="button"
-          onClick={() => void remove()}
-          className="h-7 max-sm:h-9 rounded-md px-2 text-xs text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-muted dark:hover:bg-raised dark:hover:text-text"
-        >
-          Sacar
-        </button>
+    <div
+      className={`pointer-events-none relative z-20 shrink-0 ${
+        underHeader ? "max-sm:mt-[calc(3.75rem_+_var(--safe-top))]" : ""
+      }`}
+    >
+      <div className="pointer-events-auto mx-auto flex w-full max-w-[55.2rem] items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-2 py-1.5 sm:px-6 dark:border-border dark:bg-canvas">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <Icon icon={Compass} className="size-4 shrink-0 text-accent-mark" />
+          <span className="truncate text-xs text-slate-600 dark:text-text-secondary">
+            Gestionado por <span className="font-medium text-slate-900 dark:text-text">{title}</span>
+          </span>
+        </div>
+        <div className="flex shrink-0 items-center gap-1">
+          <button
+            type="button"
+            onClick={() => void navigate({ to: "/threads/$threadId", params: { threadId: captainId } })}
+            className="h-7 max-sm:h-9 rounded-md px-2 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-raised"
+          >
+            Ir al capitán
+          </button>
+          <button
+            type="button"
+            onClick={() => void remove()}
+            className="h-7 max-sm:h-9 rounded-md px-2 text-xs text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-muted dark:hover:bg-raised dark:hover:text-text"
+          >
+            Sacar
+          </button>
+        </div>
       </div>
     </div>
   );

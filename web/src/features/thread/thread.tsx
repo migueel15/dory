@@ -528,7 +528,7 @@ function ThreadConversation({ threadId, embedded = false, underHeader = false, b
     <section data-chat-scope={threadId} data-notice-status={t?.state_stale ? undefined : t?.status} data-notice-activity={t?.last_activity_at} className={`relative flex min-h-0 flex-1 flex-col ${underHeader ? "max-sm:-mt-[calc(3.75rem_+_var(--safe-top))]" : ""}`} onPointerEnter={takeFocus}>
       {/* Where the cards of the header open (anchor.ts): always below its buttons. */}
       {!embedded && <div data-area="thread" aria-hidden="true" className={`pointer-events-none absolute inset-0 ${underHeader ? "max-sm:top-[calc(3.75rem_+_var(--safe-top))]" : ""}`} />}
-      {!embedded && t?.captain_id && <CaptainWorkerBar thread={t} />}
+      {!embedded && t?.captain_id && <CaptainWorkerBar thread={t} underHeader={underHeader} />}
       {captain && t && (
         <CaptainStatusBar
           status={t.captain_status}
@@ -542,7 +542,7 @@ function ThreadConversation({ threadId, embedded = false, underHeader = false, b
       {t?.local && !boxAway && <QuoteSelection scope={threadId} embedded={embedded} onAskSide={canAskSide ? askSide : undefined} onQuote={quote} />}
       {/* No divider under the header: the conversation fades out as it scrolls under it; on phones it dims from the buttons up, without hiding it. */}
       <div aria-hidden="true" className={`pointer-events-none absolute inset-x-0 top-0 z-10 h-10 bg-gradient-to-b from-slate-50 to-transparent dark:from-canvas sm:right-3 ${underHeader ? "max-sm:h-[calc(4.5rem_+_var(--safe-top))] max-sm:from-slate-50/85 max-sm:via-slate-50/65 max-sm:dark:from-canvas/85 max-sm:dark:via-canvas/65" : ""}`} />
-      <div ref={scroller} data-scroller onScroll={onScroll} className={`min-h-0 flex-1 overflow-y-auto pt-10 pb-10 [overflow-anchor:none] sm:[scrollbar-gutter:stable] ${underHeader && !captain ? "max-sm:pt-[calc(4.5rem_+_var(--safe-top))]" : ""} ${railRoom}`}>
+      <div ref={scroller} data-scroller onScroll={onScroll} className={`min-h-0 flex-1 overflow-y-auto pt-10 pb-10 [overflow-anchor:none] sm:[scrollbar-gutter:stable] ${underHeader && !captain && !t?.captain_id ? "max-sm:pt-[calc(4.5rem_+_var(--safe-top))]" : ""} ${railRoom}`}>
         <div className="mx-auto w-full max-w-[55.2rem] space-y-4 px-2 sm:px-6">
           {t && messages.length === 0 && !t.queue.length && <p className="py-10 text-center text-sm text-slate-500 dark:text-muted">Sin mensajes todavía. Escribe abajo para empezar.</p>}
           {t && (
