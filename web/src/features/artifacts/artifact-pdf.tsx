@@ -72,6 +72,7 @@ export function ArtifactPdf({
   titled,
   more,
   top,
+  boxed,
   initialPage = 1,
   onPageChange,
   file,
@@ -647,7 +648,7 @@ export function ArtifactPdf({
           </div>
         )}
 
-        <div ref={scrollRef} className={`min-w-0 flex-1 overflow-y-auto ${zoomMode === "fit-width" ? "overflow-x-hidden py-3" : "p-4"} ${top ? floatingRoom : threadId ? "pb-16" : ""}`}>
+        <div ref={scrollRef} className={`min-w-0 flex-1 overflow-y-auto ${zoomMode === "fit-width" ? "overflow-x-hidden py-3" : "p-4"} ${boxed ? floatingRoom : threadId ? "pb-16" : ""}`}>
           {loadingPdf && (
             <div className="flex h-40 items-center justify-center gap-2 text-sm text-slate-500 dark:text-muted">
               <Icon icon={CircleNotch} className="size-4 animate-spin" />
@@ -710,7 +711,7 @@ export function ArtifactPdf({
         {/* Split text view ("Aa Texto") */}
         {showText && (
           <div
-            className={`w-72 shrink-0 overflow-y-auto border-l border-slate-200 bg-white p-3 text-sm dark:border-border dark:bg-surface lg:w-80 ${top ? floatingRoom : ""}`}
+            className={`w-72 shrink-0 overflow-y-auto border-l border-slate-200 bg-white p-3 text-sm dark:border-border dark:bg-surface lg:w-80 ${boxed ? floatingRoom : ""}`}
             data-artifact-id={a?.id}
             data-artifact-title={a?.title}
             data-artifact-page={page}
@@ -735,7 +736,7 @@ export function ArtifactPdf({
           </div>
         )}
         {/* Floating bottom pill in side-panel mode for Message + Zone Comment + Quick Ask */}
-        {!top && threadId && doc && (
+        {!boxed && threadId && doc && (
           <div className="pill-in pointer-events-none absolute inset-x-0 bottom-4 z-30 flex flex-col items-center gap-2 px-3">
             {msgOpen && (
               <PdfQuickMessageBox

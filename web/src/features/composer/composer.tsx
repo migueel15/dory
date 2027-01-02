@@ -64,7 +64,7 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, artifact }: {
   area: React.RefObject<HTMLTextAreaElement | null>;
   quotes: DraftQuote[];
   onRemoveQuotes: (ids: string[]) => void;
-  // In full screen, the message is always about the artifact, with the page of a PDF.
+  // Over an artifact, the message is always about the artifact, with the page of a PDF.
   artifact?: { ref: Artifact; pdf: ActivePdfContext | null; response: React.ReactNode; answer?: ArtifactAnswer; target: (box: TargetBox) => React.ReactNode };
 }) {
   const qc = useQueryClient();
@@ -599,7 +599,7 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, artifact }: {
       <PdfUploadBanner threadId={t.id} />
       {archivedBanner}
       {line ? (
-        <LineComposer form={formProps} response={artifact?.response} answer={artifact?.answer} target={(mobile || !answering) && artifact?.target(targetBox)} active={dictation.active || !!text} top={<>
+        <LineComposer form={formProps} response={artifact?.response} answer={artifact?.answer} target={artifact?.target(targetBox)} active={dictation.active || !!text} top={<>
         {secret ? <SecretPanel key={secret.id} request={secret} busy={answerSecret.isPending} error={answerSecret.error}
           onSend={(values) => answerSecret.mutate({ values })} onDecline={() => answerSecret.mutate({ decline: true })} />
           : <QuestionPanel stack={stack} quoted={quotes.length > 0} onWrite={focusArea} onChoose={focusAnswer} />}

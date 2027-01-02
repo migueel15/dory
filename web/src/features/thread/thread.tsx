@@ -95,6 +95,10 @@ function ThreadContent({ threadId }: { threadId: string }) {
   const fullArtifact = !!panel.full;
   // The box over the artifact writes to this same thread, so the chat leaves once it is covered.
   const chatCovered = useSettled(fullArtifact, PANEL_MOVE_MS) && fullArtifact;
+  // On phones the panel covers it as well. There the chat stays, to come back to where it was, without its box.
+  const mobile = useMobile();
+  const boxCovered = mobile && panel.open && !!artifactOf(panel.shown) && swipeProgress === null;
+  const boxAway = useSettled(boxCovered, PANEL_MOVE_MS) && boxCovered;
   const artifactFace = useArtifactTabs(threadId, panel.tabs);
   // The agent opens or closes a device tab; the user watches what it does.
   const [reference, setReference] = useState<FileReference & { key: string }>();
@@ -224,7 +228,7 @@ function ThreadContent({ threadId }: { threadId: string }) {
       {/* Only the chat rises with the phone keyboard; the side panel next to it stays whole (native-keyboard.ts). */}
       <div onPointerEnter={toComposer} inert={panel.expanded} className="keyboard-follow flex min-h-0 min-w-0 flex-1 flex-col overflow-x-clip max-sm:px-2">
         <Header threadId={threadId} panel={panel} />
-        {!chatCovered && <ThreadChat threadId={threadId} underHeader />}
+        {!chatCovered && <ThreadChat threadId={threadId} underHeader boxAway={boxAway} />}
       </div>
       <SidePanel panel={panel} threadId={threadId} progress={swipeProgress} onRename={renameTab} {...tabs}
         render={(k) => (kindOf(k) === "side" ? (panel.open ? <SideChat key={k} hostId={threadId} id={k.slice("side:".length)} onGone={() => panel.close(k)} /> : null) : k === "reference" ? <ReferencePreview project={thread?.project_id ?? null} key={reference?.key} file={reference} onSaved={() => panel.close(k)} /> : kindOf(k) === "artifacts" ? <Suspense fallback={null}><ArtifactsPanel key={k} tab={k} threadId={threadId} projectId={thread?.project_id ?? null} panel={panel} /></Suspense> : k === "diff" ? <Changes threadId={threadId} messages={thread?.messages} active={panel.open && panel.shown === "diff"} /> : k === "files" ? <FilesPanel threadId={threadId} active={panel.open && panel.shown === "files"} /> : k === "browser" ? (floatingBrowser ? <Button variant="ghost" onClick={dockBrowser}>Volver al panel</Button> : panel.open || window.doryDesktop?.browser ? browserView : null) : kindOf(k) === "terminal" ? <Suspense fallback={null}><TerminalPanel threadId={threadId} tab={k} id={panel.meta[k]?.terminal} active={panel.open && panel.shown === k} onId={(id) => panel.setMeta(k, { terminal: id })} /></Suspense> : kindOf(k) === "device" ? (panel.open ? (panel.meta[k]?.floating
@@ -438,13 +442,14 @@ export function StatusDot({ status }: { status: string }) {
 }
 
 // ThreadChat is the conversation and its composer; the PR page embeds it too.
-export function ThreadChat({ threadId, embedded, underHeader, panelThreadId }: { threadId?: string; embedded?: boolean; underHeader?: boolean; panelThreadId?: string }) {
-  return threadId ? <ThreadConversation key={threadId} threadId={threadId} embedded={embedded} underHeader={underHeader} panelThreadId={panelThreadId} /> : null;
+export function ThreadChat({ threadId, embedded, underHeader, boxAway, panelThreadId }: { threadId?: string; embedded?: boolean; underHeader?: boolean; boxAway?: boolean; panelThreadId?: string }) {
+  return threadId ? <ThreadConversation key={threadId} threadId={threadId} embedded={embedded} underHeader={underHeader} boxAway={boxAway} panelThreadId={panelThreadId} /> : null;
 }
 
 // embedded is a chat shown in the side panel, next to another one.
+// boxAway leaves it without its box while another one writes to the same thread.
 // underHeader makes the chat reach the top of the screen on phones, behind the floating buttons of the header and the clock.
-function ThreadConversation({ threadId, embedded = false, underHeader = false, panelThreadId }: { threadId: string; embedded?: boolean; underHeader?: boolean; panelThreadId?: string }) {
+function ThreadConversation({ threadId, embedded = false, underHeader = false, boxAway = false, panelThreadId }: { threadId: string; embedded?: boolean; underHeader?: boolean; boxAway?: boolean; panelThreadId?: string }) {
   const view = useThread(threadId);
   const t = view.data;
   // Preparation saves the user message before fetching. On sync failure
@@ -509,7 +514,7 @@ function ThreadConversation({ threadId, embedded = false, underHeader = false, p
     <section data-chat-scope={threadId} data-notice-status={t?.state_stale ? undefined : t?.status} data-notice-activity={t?.last_activity_at} className={`relative flex min-h-0 flex-1 flex-col ${underHeader ? "max-sm:-mt-[calc(3.75rem_+_var(--safe-top))]" : ""}`} onPointerEnter={takeFocus}>
       {/* Where the cards of the header open (anchor.ts): always below its buttons. */}
       {!embedded && <div data-area="thread" aria-hidden="true" className={`pointer-events-none absolute inset-0 ${underHeader ? "max-sm:top-[calc(3.75rem_+_var(--safe-top))]" : ""}`} />}
-      {t?.local && <QuoteSelection scope={threadId} embedded={embedded} onAskSide={canAskSide ? askSide : undefined} onQuote={quote} />}
+      {t?.local && !boxAway && <QuoteSelection scope={threadId} embedded={embedded} onAskSide={canAskSide ? askSide : undefined} onQuote={quote} />}
       {/* No divider under the header: the conversation fades out as it scrolls under it; on phones it dims from the buttons up, without hiding it. */}
       <div aria-hidden="true" className={`pointer-events-none absolute inset-x-0 top-0 z-10 h-10 bg-gradient-to-b from-slate-50 to-transparent dark:from-canvas sm:right-3 ${underHeader ? "max-sm:h-[calc(4.5rem_+_var(--safe-top))] max-sm:from-slate-50/85 max-sm:via-slate-50/65 max-sm:dark:from-canvas/85 max-sm:dark:via-canvas/65" : ""}`} />
       <div ref={scroller} data-scroller onScroll={onScroll} className={`min-h-0 flex-1 overflow-y-auto pt-10 pb-10 [overflow-anchor:none] sm:[scrollbar-gutter:stable] ${underHeader ? "max-sm:pt-[calc(4.5rem_+_var(--safe-top))]" : ""} ${railRoom}`}>
@@ -535,7 +540,7 @@ function ThreadConversation({ threadId, embedded = false, underHeader = false, p
       {/* The scroller always reserves its 10px scrollbar, so the box leaves the same 10px to line up with the messages. */}
       <div className={`pr-2.5 max-sm:flex max-sm:min-h-0 max-sm:flex-col max-sm:pr-0 ${railRoom}`}>
         {pending && <div className="mx-auto w-full max-w-[55.2rem] px-2 sm:px-6"><ModelChangeDivider change={pending} pending /></div>}
-        {t && <RefOpeners thread={t} panelThreadId={panelThreadId}><Composer key={t.id} t={t} onSent={follow} area={composerInput} quotes={quotes} onRemoveQuotes={removeQuotes} /></RefOpeners>}
+        {t && !boxAway && <RefOpeners thread={t} panelThreadId={panelThreadId}><Composer key={t.id} t={t} onSent={follow} area={composerInput} quotes={quotes} onRemoveQuotes={removeQuotes} /></RefOpeners>}
       </div>
     </section>
   );

@@ -90,7 +90,7 @@ function OpenArtifact({ id, tab, threadId, panel, onList }: { id: string; tab: s
     run: () => void navigate({ to: "/artifacts/$id", params: { id }, search: { new: true } }),
   };
   return (
-    <ArtifactScreen id={id} kind={known?.kind} threadId={threadId} full={full} titled error={unlink.error}
+    <ArtifactScreen id={id} kind={known?.kind} threadId={threadId} full={full} closed={!panel.open} titled error={unlink.error}
       onList={full && place?.back ? undefined : onList} onLeave={panel.toggleExpanded}
       onArchived={() => showArtifactTab(threadId, id, undefined, false)}
       more={[startNew]}

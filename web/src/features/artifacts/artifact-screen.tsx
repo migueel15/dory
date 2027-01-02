@@ -9,6 +9,9 @@ import { qk } from "../../api/queries/keys";
 import type { ContextAction } from "../../components/context-menu";
 import { Icon } from "../../components/icon";
 import { ErrorText,iconButton } from "../../components/ui";
+import { useMobile } from "../../lib/use-mobile";
+import { useSettled } from "../../lib/use-settled";
+import { PANEL_MOVE_MS } from "../thread/panel-state";
 import { useFoldedTools } from "../thread/panel-bar";
 import { showArtifactTab } from "../thread/side-panel";
 import { ArtifactActionScope,useArtifactActions } from "./artifact-actions";
@@ -33,11 +36,13 @@ export function useGoToThread(id: string) {
 // live here; each place only says what differs: the thread it writes to
 // (threadId, or starter, the box that begins one), what the panel adds and
 // where its buttons lead. It fills its container, which sets its size.
-export function ArtifactScreen({ id, kind, threadId, full, titled, error, starter, target, onSent, onList, onLeave, onArchived, more = [], panelActions = [], initialPage, onPageChange }: {
+export function ArtifactScreen({ id, kind, threadId, full, closed = false, titled, error, starter, target, onSent, onList, onLeave, onArchived, more = [], panelActions = [], initialPage, onPageChange }: {
   id: string;
   kind?: string;
   threadId?: string;
   full: boolean;
+  // The panel keeps its view mounted when it closes, but the box would be a second one for the thread.
+  closed?: boolean;
   titled?: boolean;
   error?: unknown;
   starter?: (pdf: ActivePdfContext | null) => ReactNode;
@@ -59,6 +64,10 @@ export function ArtifactScreen({ id, kind, threadId, full, titled, error, starte
   const a = useArtifact(id).data;
   const pdf = useActivePdfContext(a, initialPage);
   const live = !!a && !a.archived_at;
+  // On phones the panel covers the chat too, so it has the same box.
+  const mobile = useMobile();
+  const boxed = full || (mobile && !!threadId);
+  const gone = useSettled(closed, PANEL_MOVE_MS) && closed;
   // The box only opens out of the pill when the view was in the panel before.
   const [startedFull] = useState(full);
   const [moved, setMoved] = useState(false);
@@ -89,10 +98,10 @@ export function ArtifactScreen({ id, kind, threadId, full, titled, error, starte
         {full && onLeave && <LeaveOnEscape onLeave={onLeave} />}
         <ErrorText error={archive.error ?? error} />
         <div className="min-h-0 flex-1">
-          <ArtifactBody id={id} kind={kind} threadId={threadId} top={full} titled={titled} lead={lead} actions={actions}
+          <ArtifactBody id={id} kind={kind} threadId={threadId} top={full} boxed={boxed} titled={titled} lead={lead} actions={actions}
             more={full ? inFull : folded ? panelActions : undefined} initialPage={initialPage} onPageChange={onPageChange} />
         </div>
-        {full && live && box && <FloatingBox grow={moved}>{box}</FloatingBox>}
+        {boxed && !gone && live && box && <FloatingBox grow={moved && !mobile}>{box}</FloatingBox>}
       </div>
     </ArtifactActionScope>
   );
@@ -111,7 +120,7 @@ function LeaveOnEscape({ onLeave }: { onLeave: () => void }) {
       if (e.key !== "Escape" || e.isComposing || !(e.target instanceof Element)) return;
       if (e.target !== document.body && !e.target.closest("[data-artifact-screen]")) return;
       if (e.target.closest('input, textarea, select, [contenteditable="true"], .excalidraw')) return;
-      const over = document.querySelectorAll('.popup, dialog[open], [aria-modal="true"]');
+      const over = document.querySelectorAll('.popup, dialog[open], [aria-modal="true"], [data-answer-open]');
       if (![...over].some((el) => el.getClientRects().length)) leave.current();
     };
     window.addEventListener("keydown", onKey, true);

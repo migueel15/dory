@@ -86,7 +86,7 @@ function ReadOnlyCode({ code }: { code: string }) {
 // ArtifactApp renders an `app` (React TSX) artifact inside a sandboxed
 // iframe with a read-only CodeMirror code view, runtime error banner, and the
 // window.dory.storage postMessage bridge.
-export function ArtifactApp({ a, id, threadId, lead, actions, titled, more, top }: ArtifactViewProps & { a: Artifact }) {
+export function ArtifactApp({ a, id, threadId, lead, actions, titled, more, top, boxed }: ArtifactViewProps & { a: Artifact }) {
   const folded = useFoldedTools(top);
   const dark = useIsDark();
   const sans = useUiFont();
@@ -271,7 +271,7 @@ export function ArtifactApp({ a, id, threadId, lead, actions, titled, more, top 
         )}
         <ArtifactAppComments key={view} artifact={a} stage={stageRef}
           preview={view === "preview" ? { inspect: inspectRect, capture } : undefined} />
-        {!top && threadId && <ArtifactCommentPill artifact={a} threadId={threadId} />}
+        {!boxed && threadId && <ArtifactCommentPill artifact={a} threadId={threadId} />}
       </div>
     </div>
   );

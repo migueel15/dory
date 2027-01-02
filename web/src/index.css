@@ -410,9 +410,10 @@ body { @apply bg-slate-50 text-slate-900 dark:bg-canvas dark:text-text; }
 @keyframes panel-cover { from { bottom: calc(0.5rem + var(--tabbar)); } }
 @keyframes panel-uncover { from { bottom: 0; } }
 @media (prefers-reduced-motion: reduce) { .panel-covering, .panel-uncovering { animation: none; } }
-/* The artifact keeps its height. Only its active writing surface clears the keyboard. */
+/* The artifact keeps its height. Only its active writing surface clears the keyboard,
+   which already covers what lies under it (--dock-below). */
 [data-keyboard="dock"][data-writing] {
-  --lift: max(0px, calc(var(--keyboard, 0px) - var(--safe-bottom)));
+  --lift: max(0px, calc(var(--keyboard, 0px) - var(--dock-below, var(--safe-bottom))));
   margin-bottom: var(--lift);
   max-height: calc(100% - var(--lift));
 }

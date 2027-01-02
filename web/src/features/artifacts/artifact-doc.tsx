@@ -19,7 +19,7 @@ import { useFoldedTools } from "../thread/panel-bar";
 import { ArtifactHeader,floatingRoom,type ArtifactViewProps } from "./artifact-header";
 
 // ArtifactDoc shows a Markdown document: its header and the editor.
-export function ArtifactDoc({ threadId, a, lead, actions, titled, more, top }: ArtifactViewProps & { a: Artifact }) {
+export function ArtifactDoc({ threadId, a, lead, actions, titled, more, top, boxed }: ArtifactViewProps & { a: Artifact }) {
   const qc = useQueryClient();
   const folded = useFoldedTools(top);
   const { active: commenting } = useArtifactActions();
@@ -105,8 +105,8 @@ export function ArtifactDoc({ threadId, a, lead, actions, titled, more, top }: A
           {doc.notice}<button type="button" className="underline" onClick={doc.dismiss}>Entendido</button>
         </p>
       )}
-      <div data-keyboard={top ? "dock" : undefined} className="relative min-h-0 flex-1">
-        <div data-scroller className={`relative h-full overflow-y-auto ${top ? floatingRoom : "pb-16"}`}>
+      <div data-keyboard={boxed ? "dock" : undefined} className="relative min-h-0 flex-1">
+        <div data-scroller className={`relative h-full overflow-y-auto ${boxed ? floatingRoom : "pb-16"}`}>
           <DocSearchBar search={search} />
           <div className="relative mx-auto w-full max-w-[55.2rem]">
             {doc.empty && <p className="pointer-events-none absolute left-5 top-4 text-sm text-slate-400 dark:text-muted">Documento vacío. Escribe o pide al agente que lo escriba.</p>}
@@ -129,7 +129,7 @@ export function ArtifactDoc({ threadId, a, lead, actions, titled, more, top }: A
           </div>
           <div className="px-5 pb-3"><ErrorText error={doc.error} /></div>
         </div>
-        {!top && threadId && <ArtifactCommentPill artifact={a} threadId={threadId} />}
+        {!boxed && threadId && <ArtifactCommentPill artifact={a} threadId={threadId} />}
       </div>
       {historyOpen && <ArtifactHistoryModal id={a.id} title={a.title} onClose={() => setHistoryOpen(false)} />}
     </div>
