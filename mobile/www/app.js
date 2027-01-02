@@ -29,6 +29,106 @@ const MESH_TTL = 60_000;
 const DISCOVERED_TTL = 75_000;
 
 const $ = (id) => document.getElementById(id);
+
+const { backspacePairCode, enterPairCodeDigit, pairCodeValue } = window.DoryPairCode;
+
+function createPairCodeInput(container, label) {
+  container.replaceChildren();
+  const boxes = [];
+  let slots = ["", "", "", "", "", "", "", ""];
+  let composing = -1;
+
+  const focusBox = (index) => {
+    const box = boxes[index];
+    if (!box) return;
+    box.focus({ preventScroll: true });
+    box.select();
+  };
+
+  const paint = (next, focus) => {
+    slots = next;
+    boxes.forEach((box, index) => {
+      if (box.value !== slots[index]) box.value = slots[index];
+    });
+    if (focus !== undefined) focusBox(focus);
+  };
+
+  for (let index = 0; index < 8; index++) {
+    if (index === 4) {
+      const sep = document.createElement("span");
+      sep.className = "pair-code-sep";
+      sep.setAttribute("aria-hidden", "true");
+      sep.textContent = "-";
+      container.append(sep);
+    }
+    const box = document.createElement("input");
+    box.type = "text";
+    box.setAttribute("size", "1");
+    box.inputMode = "numeric";
+    box.setAttribute("inputmode", "numeric");
+    box.autocomplete = "off";
+    box.setAttribute("autocomplete", "off");
+    box.spellcheck = false;
+    box.setAttribute("aria-label", `${label} ${index + 1} de 8`);
+    box.addEventListener("focus", () => box.select());
+    box.addEventListener("click", () => box.select());
+    box.addEventListener("keydown", (event) => {
+      if (event.key === "Backspace") {
+        event.preventDefault();
+        const next = backspacePairCode(slots, index);
+        paint(next.slots, next.focus);
+      } else if (event.key === "Delete") {
+        event.preventDefault();
+        const next = slots.slice();
+        next[index] = "";
+        paint(next, index);
+      } else if (event.key === "ArrowLeft") {
+        event.preventDefault();
+        focusBox(Math.max(0, index - 1));
+      } else if (event.key === "ArrowRight") {
+        event.preventDefault();
+        focusBox(Math.min(7, index + 1));
+      } else if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !/^\d$/.test(event.key)) {
+        event.preventDefault();
+      }
+    });
+    box.addEventListener("paste", (event) => {
+      event.preventDefault();
+      const text = (event.clipboardData || window.clipboardData)?.getData("text") || "";
+      const next = enterPairCodeDigit(slots, index, text);
+      paint(next.slots, next.focus);
+    });
+    box.addEventListener("compositionstart", () => {
+      composing = index;
+    });
+    box.addEventListener("compositionend", (event) => {
+      if (composing !== index) return;
+      composing = -1;
+      const next = enterPairCodeDigit(slots, index, event.target.value);
+      paint(next.slots, next.focus);
+    });
+    box.addEventListener("input", (event) => {
+      if (composing === index || event.isComposing) return;
+      const next = enterPairCodeDigit(slots, index, event.target.value);
+      paint(next.slots, next.focus);
+    });
+    boxes.push(box);
+    container.append(box);
+  }
+
+  return {
+    value: () => pairCodeValue(slots),
+    clear() {
+      composing = -1;
+      paint(["", "", "", "", "", "", "", ""]);
+    },
+    focus() {
+      const firstEmpty = slots.findIndex((digit) => !digit);
+      focusBox(firstEmpty === -1 ? 0 : firstEmpty);
+    },
+  };
+}
+
 let settingsPushed = false;
 function showPage() {
   const settings = location.hash === "#settings";
@@ -52,13 +152,15 @@ window.addEventListener("hashchange", showPage);
 function openPair(environment) {
   cancelAutoOpen();
   $("pair").reset();
+  pairCode.clear();
   $("error").textContent = "";
   $("address-field").hidden = Boolean(environment);
   $("address").value = environment ? environment.address : "";
   $("pair-title").textContent = environment ? `Emparejar ${environment.name}` : "Emparejar entorno";
   location.hash = "pair";
   $("pair-dialog").showModal();
-  (environment ? $("code") : $("address")).focus();
+  if (environment) pairCode.focus();
+  else $("address").focus();
 }
 function closePair() {
   if (location.hash === "#pair") history.back();
@@ -67,6 +169,7 @@ function closePair() {
 $("pair-manual").onclick = () => openPair(null);
 $("pair-close").onclick = closePair;
 $("pair-dialog").addEventListener("cancel", event => { event.preventDefault(); closePair(); });
+const pairCode = createPairCodeInput($("code"), "Código de emparejamiento");
 
 
 let captureNode = localStorage.getItem(CAPTURE_NODE) || "";
@@ -655,8 +758,9 @@ $("pair").onsubmit = async (e) => {
   button.disabled = true;
   $("error").textContent = "";
   try {
-    const env = await pairWith(withPort($("address").value.trim()), $("code").value.trim());
-    $("address").value = $("code").value = "";
+    const env = await pairWith(withPort($("address").value.trim()), pairCode.value());
+    $("address").value = "";
+    pairCode.clear();
     closePair();
     check(env);
   } catch (err) {

@@ -48,6 +48,15 @@ func TestDevicePairing(t *testing.T) {
 		t.Fatalf("a used code must fail, got %d", status)
 	}
 
+	// Clients that send the eight digits without the hyphen still pair, and
+	// the proof uses the code as sent so those clients can verify it.
+	code, _ = a.m.PairCode()
+	raw := strings.ReplaceAll(code, "-", "")
+	status, out = post(raw)
+	if status != http.StatusOK || out["token"] != "secret" || out["proof"] != proof(raw, a.m.id.DevicePin, "device") {
+		t.Fatalf("pair without hyphen: %d %v", status, out)
+	}
+
 	code, _ = a.m.PairCode()
 	for range devicePairMaxFails {
 		if status, _ := post(wrongCode(code)); status != http.StatusForbidden {

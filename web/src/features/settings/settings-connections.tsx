@@ -9,6 +9,7 @@ import { askConfirm } from "../../components/confirm";
 import { ContextMenu, type ContextAction } from "../../components/context-menu";
 import { EnvIconPicker } from "../../components/env-icon";
 import { Icon } from "../../components/icon";
+import { PairCodeInput } from "../../components/pair-code-input";
 import { pickRelease, ReleaseNotesList, useMeshUpdates } from "../../components/mesh-update";
 import { HoverCard } from "../../components/tooltip";
 import { Badge, Button, copyText, ErrorText, iconButton, Input, Notice, pill, SettingGroup, StatusPill } from "../../components/ui";
@@ -384,12 +385,10 @@ function AddConnectionPanel({ onClose }: { onClose: () => void }) {
           placeholder="servidor:7710"
           aria-label="Dirección del equipo"
         />
-        <div className="flex items-center gap-2 sm:shrink-0">
-          <Input
-            className="min-w-0 flex-1 font-mono sm:h-8 sm:w-36 sm:flex-none"
+        <div className="flex flex-wrap items-center gap-2 sm:shrink-0 sm:flex-nowrap">
+          <PairCodeInput
             value={typed}
-            onChange={(e) => setTyped(e.target.value)}
-            placeholder="1234-5678"
+            onValueChange={setTyped}
             aria-label="Código de emparejamiento"
           />
           <Button type="submit" className="shrink-0 sm:h-8" disabled={!address.trim() || !typed.trim() || pair.isPending}>
@@ -507,12 +506,10 @@ function DiscoveredSection({ discovered }: { discovered: { id: string; name: str
               className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-200 pt-3 dark:border-border"
               onSubmit={(e) => { e.preventDefault(); if (typed.trim()) pair.mutate(); }}
             >
-              <Input
-                ref={codeInput}
-                className="min-w-0 flex-1 font-mono sm:h-8 sm:w-40 sm:flex-none"
+              <PairCodeInput
+                inputRef={codeInput}
                 value={typed}
-                onChange={(e) => setTyped(e.target.value)}
-                placeholder="1234-5678"
+                onValueChange={setTyped}
                 aria-label={`Código de ${d.name}`}
               />
               <Button type="submit" className="shrink-0 sm:h-8" disabled={!typed.trim() || pair.isPending}>
