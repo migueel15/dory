@@ -1,5 +1,5 @@
-// Pairing codes are XXXX-XXXX. The mask adds the hyphen after the fourth digit,
-// formats pasted codes and deletes across it on backspace.
+// Pairing codes are XXXX-XXXX, shown as eight individual digit boxes with a
+// fixed hyphen in the middle. These helpers handle typing, deleting and paste.
 (function (root, factory) {
   const api = factory();
   if (typeof module === "object" && module.exports) module.exports = api;
@@ -12,26 +12,41 @@
     return `${digits.slice(0, 4)}-${digits.slice(4)}`;
   }
 
-  function withPairCodeCaret(raw, caret) {
-    const value = formatPairCode(raw);
-    const digitsBefore = Math.min(String(raw).slice(0, Math.max(0, caret)).replace(/\D/g, "").length, 8);
-    let next = digitsBefore;
-    if (digitsBefore === 4) next = 5;
-    else if (digitsBefore > 4) next = digitsBefore + 1;
-    return { value, caret: Math.min(next, value.length) };
+  function pairCodeSlots(raw) {
+    const digits = String(raw || "").replace(/\D/g, "").slice(0, 8);
+    return Array.from({ length: 8 }, (_, i) => digits[i] || "");
   }
 
-  function applyPairCodeEdit(prev, raw, caret, options) {
-    const next = withPairCodeCaret(raw, caret);
-    const { inputType, selectionStart, selectionEnd } = options || {};
-    if (inputType !== "deleteContentBackward" || selectionStart === undefined || selectionEnd === undefined) return next;
-    if (selectionStart !== selectionEnd) return next;
-    const start = selectionStart;
-    if (start <= 0 || prev[start - 1] !== "-") return next;
-    if (prev.slice(0, start - 1) + prev.slice(start) !== raw) return next;
-    const edited = prev.slice(0, start - 2) + prev.slice(start - 1);
-    return withPairCodeCaret(edited, start - 2);
+  function pairCodeValue(slots) {
+    return formatPairCode(slots.join(""));
   }
 
-  return { formatPairCode, applyPairCodeEdit };
+  function enterPairCodeDigit(slots, index, raw) {
+    const digits = String(raw || "").replace(/\D/g, "").slice(0, 8);
+    const next = slots.slice();
+    if (!digits) {
+      next[index] = "";
+      return { slots: next, focus: index };
+    }
+    if (digits.length === 1) {
+      next[index] = digits;
+      return { slots: next, focus: index < 7 ? index + 1 : index };
+    }
+    const start = digits.length >= 8 ? 0 : Math.max(0, Math.min(index, 8 - digits.length));
+    for (let i = 0; i < digits.length && start + i < 8; i++) next[start + i] = digits[i];
+    return { slots: next, focus: Math.min(start + digits.length, 7) };
+  }
+
+  function backspacePairCode(slots, index) {
+    const next = slots.slice();
+    if (next[index]) {
+      next[index] = "";
+      return { slots: next, focus: index };
+    }
+    if (index === 0) return { slots: next, focus: 0 };
+    next[index - 1] = "";
+    return { slots: next, focus: index - 1 };
+  }
+
+  return { formatPairCode, pairCodeSlots, pairCodeValue, enterPairCodeDigit, backspacePairCode };
 });

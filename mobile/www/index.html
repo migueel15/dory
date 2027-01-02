@@ -111,9 +111,10 @@
       <label id="address-field">Dirección
         <input id="address" placeholder="192.168.1.20 o nombre del dispositivo" autocapitalize="off" autocorrect="off" spellcheck="false" required />
       </label>
-      <label>Código
-        <input id="code" placeholder="1234-5678" inputmode="numeric" autocomplete="off" required />
-      </label>
+      <div class="pair-code-field">
+        <span>Código</span>
+        <div id="code" class="pair-code" role="group" aria-label="Código de emparejamiento"></div>
+      </div>
       <button id="pair-submit">Emparejar</button>
     </form>
     <p id="error" class="error" role="status"></p>

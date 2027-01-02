@@ -1,8 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  applyPairCodeEdit,
+  backspacePairCode,
+  enterPairCodeDigit,
   formatPairCode,
+  pairCodeSlots,
+  pairCodeValue,
   isDevThread,
   groupThreadsByNode,
   buildWorktreeQuery,
@@ -133,42 +136,47 @@ test("groupThreadsByNode skips non-dev threads and filterItems matches text", ()
   assert.equal(filterItems(items, "nada").length, 0);
 });
 
-test("formatPairCode adds the hyphen after the fourth digit and formats pasted codes", () => {
-  assert.equal(formatPairCode("123"), "123");
-  assert.equal(formatPairCode("1234"), "1234-");
-  assert.equal(formatPairCode("12345"), "1234-5");
+const emptyCode = ["", "", "", "", "", "", "", ""];
+
+test("formatPairCode and pairCodeValue keep the XXXX-XXXX presentation", () => {
   assert.equal(formatPairCode("12345678"), "1234-5678");
-  assert.equal(formatPairCode("1234 5678"), "1234-5678");
-  assert.equal(formatPairCode("ab123456789"), "1234-5678");
+  assert.equal(pairCodeValue(["1", "2", "3", "4", "5", "6", "7", "8"]), "1234-5678");
 });
 
-test("applyPairCodeEdit keeps the caret after the automatic hyphen", () => {
-  assert.deepEqual(applyPairCodeEdit("", "1234", 4), { value: "1234-", caret: 5 });
-  assert.deepEqual(applyPairCodeEdit("1234-", "12345", 5), { value: "1234-5", caret: 6 });
-  assert.deepEqual(applyPairCodeEdit("", "12345678", 8), { value: "1234-5678", caret: 9 });
+test("pairCodeSlots splits a code into eight boxes ignoring separators", () => {
+  assert.deepEqual(pairCodeSlots("1234-5678"), ["1", "2", "3", "4", "5", "6", "7", "8"]);
+  assert.deepEqual(pairCodeSlots(" 12 34 56 78 "), ["1", "2", "3", "4", "5", "6", "7", "8"]);
 });
 
-test("applyPairCodeEdit deletes the fourth digit only on collapsed Backspace behind the hyphen", () => {
-  const backspace = { inputType: "deleteContentBackward" };
-  assert.deepEqual(applyPairCodeEdit("1234-", "1234", 4, { ...backspace, selectionStart: 5, selectionEnd: 5 }), { value: "123", caret: 3 });
-  assert.deepEqual(applyPairCodeEdit("1234-5678", "12345678", 4, { ...backspace, selectionStart: 5, selectionEnd: 5 }), { value: "1235-678", caret: 3 });
+test("enterPairCodeDigit writes a digit and advances to the next box", () => {
+  assert.deepEqual(enterPairCodeDigit(emptyCode, 0, "1"), { slots: ["1", "", "", "", "", "", "", ""], focus: 1 });
+  assert.deepEqual(enterPairCodeDigit(["1", "", "", "", "", "", "", ""], 1, "2"), {
+    slots: ["1", "2", "", "", "", "", "", ""],
+    focus: 2,
+  });
 });
 
-test("applyPairCodeEdit keeps valid digits when pasting, deleting a selection or pressing Delete", () => {
-  assert.deepEqual(
-    applyPairCodeEdit("1234-5678", "12345678", 8, { inputType: "insertFromPaste", selectionStart: 0, selectionEnd: 9 }),
-    { value: "1234-5678", caret: 9 },
-  );
-  assert.deepEqual(
-    applyPairCodeEdit("1234-5678", "1234 5678", 9, { inputType: "insertFromPaste", selectionStart: 0, selectionEnd: 9 }),
-    { value: "1234-5678", caret: 9 },
-  );
-  assert.deepEqual(
-    applyPairCodeEdit("1234-5678", "12345678", 4, { inputType: "deleteContentBackward", selectionStart: 4, selectionEnd: 5 }),
-    { value: "1234-5678", caret: 5 },
-  );
-  assert.deepEqual(
-    applyPairCodeEdit("1234-5678", "12345678", 4, { inputType: "deleteContentForward", selectionStart: 4, selectionEnd: 4 }),
-    { value: "1234-5678", caret: 5 },
-  );
+test("enterPairCodeDigit spreads pasted digits consecutively from any box", () => {
+  assert.deepEqual(enterPairCodeDigit(emptyCode, 0, "12345678"), {
+    slots: ["1", "2", "3", "4", "5", "6", "7", "8"],
+    focus: 7,
+  });
+  assert.deepEqual(enterPairCodeDigit(emptyCode, 4, "12345678"), {
+    slots: ["1", "2", "3", "4", "5", "6", "7", "8"],
+    focus: 7,
+  });
+  assert.deepEqual(enterPairCodeDigit(emptyCode, 3, "1234 5678"), {
+    slots: ["1", "2", "3", "4", "5", "6", "7", "8"],
+    focus: 7,
+  });
+  assert.deepEqual(enterPairCodeDigit(emptyCode, 0, "1234").slots, ["1", "2", "3", "4", "", "", "", ""]);
+  assert.equal(enterPairCodeDigit(emptyCode, 0, "1234").focus, 4);
+  assert.deepEqual(enterPairCodeDigit(emptyCode, 4, "5678").slots, ["", "", "", "", "5", "6", "7", "8"]);
+});
+
+test("backspacePairCode clears the current digit or moves back when it is empty", () => {
+  const typed = ["1", "2", "3", "4", "", "", "", ""];
+  assert.deepEqual(backspacePairCode(typed, 3), { slots: ["1", "2", "3", "", "", "", "", ""], focus: 3 });
+  assert.deepEqual(backspacePairCode(typed, 4), { slots: ["1", "2", "3", "", "", "", "", ""], focus: 3 });
+  assert.deepEqual(backspacePairCode(typed, 5), { slots: ["1", "2", "3", "4", "", "", "", ""], focus: 4 });
 });

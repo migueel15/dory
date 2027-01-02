@@ -30,52 +30,102 @@ const DISCOVERED_TTL = 75_000;
 
 const $ = (id) => document.getElementById(id);
 
-const { formatPairCode, applyPairCodeEdit } = window.DoryPairCode;
+const { backspacePairCode, enterPairCodeDigit, pairCodeValue } = window.DoryPairCode;
 
-function bindPairCodeInput(input) {
-  if (!input) return;
-  let composing = false;
-  const remember = (value, start, end, inputType) => {
-    input.dataset.prevPairCode = value;
-    input.dataset.prevStart = String(start);
-    input.dataset.prevEnd = String(end);
-    input.dataset.prevInputType = inputType;
+function createPairCodeInput(container, label) {
+  container.replaceChildren();
+  const boxes = [];
+  let slots = ["", "", "", "", "", "", "", ""];
+  let composing = -1;
+
+  const focusBox = (index) => {
+    const box = boxes[index];
+    if (!box) return;
+    box.focus({ preventScroll: true });
+    box.select();
   };
-  const current = () => {
-    const length = input.value.length;
-    return [input.selectionStart ?? length, input.selectionEnd ?? length];
-  };
-  remember(input.value, ...current(), "");
-  input.addEventListener("beforeinput", (event) => {
-    const [start, end] = current();
-    remember(input.value, start, end, event.inputType || "");
-  });
-  input.addEventListener("compositionstart", () => {
-    composing = true;
-  });
-  input.addEventListener("compositionend", () => {
-    composing = false;
-    const caret = input.selectionStart ?? input.value.length;
-    const next = applyPairCodeEdit(input.value, input.value, caret, { inputType: "insertCompositionText" });
-    input.value = next.value;
-    remember(next.value, next.caret, next.caret, "");
-    if (document.activeElement === input) input.setSelectionRange(next.caret, next.caret);
-  });
-  input.addEventListener("input", (event) => {
-    if (composing || event.isComposing) return;
-    const prev = input.dataset.prevPairCode ?? "";
-    const start = Number(input.dataset.prevStart ?? input.value.length);
-    const end = Number(input.dataset.prevEnd ?? input.value.length);
-    const caret = input.selectionStart ?? input.value.length;
-    const next = applyPairCodeEdit(prev, input.value, caret, {
-      inputType: event.inputType || input.dataset.prevInputType || "",
-      selectionStart: start,
-      selectionEnd: end,
+
+  const paint = (next, focus) => {
+    slots = next;
+    boxes.forEach((box, index) => {
+      if (box.value !== slots[index]) box.value = slots[index];
     });
-    input.value = next.value;
-    remember(next.value, next.caret, next.caret, "");
-    if (document.activeElement === input) input.setSelectionRange(next.caret, next.caret);
-  });
+    if (focus !== undefined) focusBox(focus);
+  };
+
+  for (let index = 0; index < 8; index++) {
+    if (index === 4) {
+      const sep = document.createElement("span");
+      sep.className = "pair-code-sep";
+      sep.setAttribute("aria-hidden", "true");
+      sep.textContent = "-";
+      container.append(sep);
+    }
+    const box = document.createElement("input");
+    box.type = "text";
+    box.inputMode = "numeric";
+    box.setAttribute("inputmode", "numeric");
+    box.autocomplete = "off";
+    box.setAttribute("autocomplete", "off");
+    box.spellcheck = false;
+    box.setAttribute("aria-label", `${label} ${index + 1} de 8`);
+    box.addEventListener("focus", () => box.select());
+    box.addEventListener("click", () => box.select());
+    box.addEventListener("keydown", (event) => {
+      if (event.key === "Backspace") {
+        event.preventDefault();
+        const next = backspacePairCode(slots, index);
+        paint(next.slots, next.focus);
+      } else if (event.key === "Delete") {
+        event.preventDefault();
+        const next = slots.slice();
+        next[index] = "";
+        paint(next, index);
+      } else if (event.key === "ArrowLeft") {
+        event.preventDefault();
+        focusBox(Math.max(0, index - 1));
+      } else if (event.key === "ArrowRight") {
+        event.preventDefault();
+        focusBox(Math.min(7, index + 1));
+      } else if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !/^\d$/.test(event.key)) {
+        event.preventDefault();
+      }
+    });
+    box.addEventListener("paste", (event) => {
+      event.preventDefault();
+      const text = (event.clipboardData || window.clipboardData)?.getData("text") || "";
+      const next = enterPairCodeDigit(slots, index, text);
+      paint(next.slots, next.focus);
+    });
+    box.addEventListener("compositionstart", () => {
+      composing = index;
+    });
+    box.addEventListener("compositionend", (event) => {
+      if (composing !== index) return;
+      composing = -1;
+      const next = enterPairCodeDigit(slots, index, event.target.value);
+      paint(next.slots, next.focus);
+    });
+    box.addEventListener("input", (event) => {
+      if (composing === index || event.isComposing) return;
+      const next = enterPairCodeDigit(slots, index, event.target.value);
+      paint(next.slots, next.focus);
+    });
+    boxes.push(box);
+    container.append(box);
+  }
+
+  return {
+    value: () => pairCodeValue(slots),
+    clear() {
+      composing = -1;
+      paint(["", "", "", "", "", "", "", ""]);
+    },
+    focus() {
+      const firstEmpty = slots.findIndex((digit) => !digit);
+      focusBox(firstEmpty === -1 ? 0 : firstEmpty);
+    },
+  };
 }
 
 let settingsPushed = false;
@@ -101,14 +151,15 @@ window.addEventListener("hashchange", showPage);
 function openPair(environment) {
   cancelAutoOpen();
   $("pair").reset();
-  $("code").dataset.prevPairCode = "";
+  pairCode.clear();
   $("error").textContent = "";
   $("address-field").hidden = Boolean(environment);
   $("address").value = environment ? environment.address : "";
   $("pair-title").textContent = environment ? `Emparejar ${environment.name}` : "Emparejar entorno";
   location.hash = "pair";
   $("pair-dialog").showModal();
-  (environment ? $("code") : $("address")).focus();
+  if (environment) pairCode.focus();
+  else $("address").focus();
 }
 function closePair() {
   if (location.hash === "#pair") history.back();
@@ -117,7 +168,7 @@ function closePair() {
 $("pair-manual").onclick = () => openPair(null);
 $("pair-close").onclick = closePair;
 $("pair-dialog").addEventListener("cancel", event => { event.preventDefault(); closePair(); });
-bindPairCodeInput($("code"));
+const pairCode = createPairCodeInput($("code"), "Código de emparejamiento");
 
 
 let captureNode = localStorage.getItem(CAPTURE_NODE) || "";
@@ -706,9 +757,9 @@ $("pair").onsubmit = async (e) => {
   button.disabled = true;
   $("error").textContent = "";
   try {
-    const env = await pairWith(withPort($("address").value.trim()), formatPairCode($("code").value));
-    $("address").value = $("code").value = "";
-    $("code").dataset.prevPairCode = "";
+    const env = await pairWith(withPort($("address").value.trim()), pairCode.value());
+    $("address").value = "";
+    pairCode.clear();
     closePair();
     check(env);
   } catch (err) {

@@ -385,12 +385,10 @@ function AddConnectionPanel({ onClose }: { onClose: () => void }) {
           placeholder="servidor:7710"
           aria-label="Dirección del equipo"
         />
-        <div className="flex items-center gap-2 sm:shrink-0">
+        <div className="flex flex-wrap items-center gap-2 sm:shrink-0 sm:flex-nowrap">
           <PairCodeInput
-            className="min-w-0 flex-1 font-mono sm:h-8 sm:w-36 sm:flex-none"
             value={typed}
             onValueChange={setTyped}
-            placeholder="1234-5678"
             aria-label="Código de emparejamiento"
           />
           <Button type="submit" className="shrink-0 sm:h-8" disabled={!address.trim() || !typed.trim() || pair.isPending}>
@@ -510,10 +508,8 @@ function DiscoveredSection({ discovered }: { discovered: { id: string; name: str
             >
               <PairCodeInput
                 inputRef={codeInput}
-                className="min-w-0 flex-1 font-mono sm:h-8 sm:w-40 sm:flex-none"
                 value={typed}
                 onValueChange={setTyped}
-                placeholder="1234-5678"
                 aria-label={`Código de ${d.name}`}
               />
               <Button type="submit" className="shrink-0 sm:h-8" disabled={!typed.trim() || pair.isPending}>
