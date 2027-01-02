@@ -5,8 +5,10 @@ import { AnimatedTitle } from "../components/animated-title";
 import { ContextMenu, type ContextAction } from "../components/context-menu";
 import { askConfirm, askConfirmWithOption } from "../components/confirm";
 import { ProjectIcon } from "../components/project-icon";
-import { Archive,Trash,GitPullRequest,ArrowBendUpLeft,CaretRight,ChatCircle,Command,FolderSimplePlus,GitBranch,ListPlus,List,MagnifyingGlass,Plus,PushPin,PushPinSlash,SidebarSimple,X } from "@phosphor-icons/react";
+import { Archive,Trash,GitPullRequest,ArrowBendUpLeft,CaretRight,ChatCircle,Command,Compass,FolderSimplePlus,GitBranch,ListPlus,List,MagnifyingGlass,Plus,PushPin,PushPinSlash,SidebarSimple,X } from "@phosphor-icons/react";
 import { Icon } from "../components/icon";
+import { showToast } from "../components/notices";
+import { canAssignToCaptain, formatCrewCounts, isCaptain, type CrewCounts } from "../features/thread/captain";
 import { Link,Outlet,useLocation,useNavigate,useParams,useSearch } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { useVirtualizer } from "@tanstack/react-virtual";
@@ -233,7 +235,7 @@ export function ThreadList({ drawer, folded = false, onFold, brand, top, nav, bo
     active.sort((a, b) => compareThreadRollups(a, b, { drafts, currentThreadId: threadId }));
 
     const archived: ThreadRollup[] = (archivedThreads.data ?? [])
-      .filter((t) => !t.parent_id && !!t.archived_at && matches(t))
+      .filter((t) => !t.parent_id && !t.captain_id && !!t.archived_at && matches(t))
       .sort(byRecency)
       .map((thread) => ({ thread, state: "idle", hasActiveChildren: false }));
 
@@ -254,7 +256,7 @@ export function ThreadList({ drawer, folded = false, onFold, brand, top, nav, bo
     const t = item.thread;
     // Keep the native drag source mounted as its measured height closes.
     const collapseSource = index !== undefined && named.source === t.id;
-    const body = <ThreadRow t={t} state={item.state} hasChildren={item.hasActiveChildren} project={projectOf(t.project_id)}
+    const body = <ThreadRow t={t} state={item.state} hasChildren={item.hasActiveChildren} crewCounts={item.crewCounts} project={projectOf(t.project_id)}
           refs={refsOf(t.id, t.task_id)} env={envOf(t.node_id)} listVisible={listShown}
           hasDraft={t.id !== threadId && drafts.has(t.id) && !t.archived_at} prefetcher={prefetcher} />;
     return (
@@ -277,7 +279,8 @@ export function ThreadList({ drawer, folded = false, onFold, brand, top, nav, bo
     );
   };
   const looseArchived = sections.archived.filter(item => !named.archivedIDs.has(item.thread.id));
-  const selectedRoot = threads.data?.find(t => t.id === threadId)?.parent_id || threadId;
+  const cur = threads.data?.find(t => t.id === threadId);
+  const selectedRoot = cur?.parent_id || cur?.captain_id || threadId;
   // Keep the single-row layout while native details closes after navigation.
   // Expanding the group restores its full layout, even if selection changed.
   const [foldedRows, setFoldedRows] = useState<Record<string, string>>({});
@@ -843,13 +846,48 @@ function NewThreadDraftRow({ draft, project, env }: { draft: NewThreadDraft; pro
 }
 
 // ThreadRow is one thread of the side list; right click opens its actions.
-function ThreadRow({ t, state, project, refs, env, listVisible, hasDraft, hasChildren, prefetcher }: { t: Thread; state: RollupState; project?: Project; refs: GhRef[]; env: { name: string; icon?: string; os?: string }; listVisible: boolean; hasDraft: boolean; hasChildren?: boolean; prefetcher: ThreadPrefetcher }) {
+function ThreadRow({ t, state, project, refs, env, listVisible, hasDraft, hasChildren, crewCounts, prefetcher }: { t: Thread; state: RollupState; project?: Project; refs: GhRef[]; env: { name: string; icon?: string; os?: string }; listVisible: boolean; hasDraft: boolean; hasChildren?: boolean; crewCounts?: CrewCounts; prefetcher: ThreadPrefetcher }) {
+  const qc = useQueryClient();
   const [editing, setEditing] = useState(false);
   const [title, setTitle] = useState(t.title);
+  const [dragOverCaptain, setDragOverCaptain] = useState(false);
+  const captain = isCaptain(t);
   const menu = useThreadMenu(t, { hasChildren, onRename: () => { setTitle(t.title); setEditing(true); } });
   const commitRename = () => {
     setEditing(false);
     menu.renameTo(title);
+  };
+  const onCaptainDragOver = (e: React.DragEvent) => {
+    if (!captain || t.archived_at) return;
+    const src = e.dataTransfer.getData("text/x-dory-thread") || e.dataTransfer.getData("text/plain");
+    if (src && src === t.id) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
+    if (!dragOverCaptain) setDragOverCaptain(true);
+  };
+  const onCaptainDragLeave = (e: React.DragEvent) => {
+    if (!captain) return;
+    if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+    setDragOverCaptain(false);
+  };
+  const onCaptainDrop = async (e: React.DragEvent) => {
+    if (!captain || t.archived_at) return;
+    setDragOverCaptain(false);
+    const sourceId = e.dataTransfer.getData("text/x-dory-thread") || e.dataTransfer.getData("text/plain");
+    if (!sourceId || sourceId === t.id) return;
+    const all = qc.getQueryData<Thread[]>(qk.threads("all")) ?? qc.getQueryData<Thread[]>(qk.threads()) ?? [];
+    const source = all.find((x) => x.id === sourceId);
+    if (!source || !canAssignToCaptain(source)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    try {
+      await api.threadAction(sourceId, { action: "assign_captain", captain_id: t.id });
+      void qc.invalidateQueries({ queryKey: qk.threads() });
+      void qc.invalidateQueries({ queryKey: qk.threadCaptain(t.id) });
+      showToast({ title: "Hilo movido al capitán" });
+    } catch {
+      // handled by toast or error state
+    }
   };
   const offline = t.state_stale;
   const unread = t.unread;
@@ -913,20 +951,34 @@ function ThreadRow({ t, state, project, refs, env, listVisible, hasDraft, hasChi
           className={`-mx-1.5 min-w-0 flex-1 rounded border-0 bg-black/5 px-1.5 py-0.5 text-sm outline-none ring-0 focus:outline-none focus:ring-0 dark:bg-white/10 ${unread ? "font-semibold" : "font-medium"}`}
         />
       ) : (
-        <span className={`min-w-0 flex-1 truncate text-sm ${titleTone} ${unread ? "font-semibold" : "font-medium"}`}><AnimatedTitle id={t.id} text={t.title || "Hilo"} /></span>
+        <span className={`flex min-w-0 flex-1 items-center gap-1.5 text-sm ${titleTone} ${unread ? "font-semibold" : "font-medium"}`}>
+          {captain && <Icon icon={Compass} className="size-3.5 shrink-0 text-accent-mark" />}
+          <span className="min-w-0 truncate"><AnimatedTitle id={t.id} text={t.title || "Hilo"} /></span>
+        </span>
       )}
       {!t.branch && icons}
     </span>
+    {captain && (
+      <span className="truncate text-xs leading-tight text-slate-500 tabular-nums dark:text-muted">
+        {t.captain_status || (crewCounts ? formatCrewCounts(crewCounts) : "Capitán")}
+      </span>
+    )}
     {t.branch && <span className="flex h-4 min-w-0 items-center gap-2">
       <BranchName name={t.branch} className={hasDraft ? "text-warning-text" : metaTone} />
       {icons}
     </span>}
   </>;
-  const cardTone = hasDraft
+  const cardTone = dragOverCaptain
+    ? "ring-1 ring-accent-mark bg-accent-subtle/40"
+    : hasDraft
     ? "bg-warning-subtle group-hover/row:bg-warning-subtle [&.active]:bg-warning-subtle dark:group-hover/row:bg-warning/15 dark:[&.active]:bg-warning/15"
     : "group-hover/row:bg-slate-100 dark:group-hover/row:bg-raised [&.active]:bg-slate-200 dark:[&.active]:bg-hover";
   return (
-    <div data-thread-card data-draft-card={hasDraft || undefined} className="group/row relative">
+    <div data-thread-card data-draft-card={hasDraft || undefined}
+      onDragOver={captain ? onCaptainDragOver : undefined}
+      onDragLeave={captain ? onCaptainDragLeave : undefined}
+      onDrop={captain ? (e) => void onCaptainDrop(e) : undefined}
+      className="group/row relative">
       {/* A thread whose node is offline stays listed but cannot be opened. */}
       {offline ? <div aria-disabled title={`${env.name} no está conectado: este hilo no se puede abrir ahora`} onContextMenu={menu.open}
         className={`flex min-w-0 cursor-not-allowed flex-col gap-0.5 rounded-lg px-3 py-1.5 opacity-50 ${hasDraft ? "bg-warning-subtle" : ""}`}>{body}</div>

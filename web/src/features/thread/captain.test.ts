@@ -1,0 +1,108 @@
+// @ts-nocheck -- runs with node:test; the project has no @types/node
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  canAssignToCaptain,
+  canBeCaptain,
+  captainCrewSummary,
+  filterCaptainMessages,
+  groupCaptainCrew,
+  isCaptain,
+} from "./captain.js";
+
+test("isCaptain checks captain_promoted_at", () => {
+  assert.equal(isCaptain(null), false);
+  assert.equal(isCaptain({ captain_promoted_at: null }), false);
+  assert.equal(isCaptain({ captain_promoted_at: "2026-01-01T00:00:00Z" }), true);
+});
+
+test("canBeCaptain and canAssignToCaptain enforce eligibility rules", () => {
+  const normal = { id: "1", archived_at: null, parent_id: null, side_of: null, captain_id: null, captain_promoted_at: null };
+  const cap = { ...normal, id: "2", captain_promoted_at: "2026-01-01T00:00:00Z" };
+  const crew = { ...normal, id: "3", captain_id: "2" };
+  const sub = { ...normal, id: "4", parent_id: "1" };
+  const side = { ...normal, id: "5", side_of: "1" };
+  const archived = { ...normal, id: "6", archived_at: "2026-01-01T00:00:00Z" };
+
+  assert.equal(canBeCaptain(normal), true);
+  assert.equal(canBeCaptain(cap), false);
+  assert.equal(canBeCaptain(crew), false);
+  assert.equal(canBeCaptain(sub), false);
+  assert.equal(canBeCaptain(side), false);
+  assert.equal(canBeCaptain(archived), false);
+
+  assert.equal(canAssignToCaptain(normal), true);
+  assert.equal(canAssignToCaptain(crew), true);
+  assert.equal(canAssignToCaptain(cap), false);
+  assert.equal(canAssignToCaptain(sub), false);
+  assert.equal(canAssignToCaptain(side), false);
+  assert.equal(canAssignToCaptain(archived), false);
+});
+
+test("captainCrewSummary formats Spanish compact summary", () => {
+  assert.equal(captainCrewSummary([]).line, "Sin tripulación");
+
+  const oneIdle = [{ id: "1", status: "idle", archived_at: null }];
+  assert.equal(captainCrewSummary(oneIdle).line, "1 hilo");
+
+  const threeIdle = [
+    { id: "1", status: "idle", archived_at: null },
+    { id: "2", status: "idle", archived_at: null },
+    { id: "3", status: "idle", archived_at: null },
+  ];
+  assert.equal(captainCrewSummary(threeIdle).line, "3 hilos");
+
+  const mixed = [
+    { id: "1", status: "waiting", archived_at: null },
+    { id: "2", status: "working", archived_at: null },
+    { id: "3", status: "working", archived_at: null },
+    { id: "4", status: "idle", archived_at: "2026-01-01T00:00:00Z" },
+  ];
+  const s = captainCrewSummary(mixed);
+  assert.equal(s.total, 3);
+  assert.equal(s.needsYou, 1);
+  assert.equal(s.working, 2);
+  assert.equal(s.archived, 1);
+  assert.equal(s.line, "1 te necesita · 2 en curso");
+});
+
+test("groupCaptainCrew groups and sorts by recency", () => {
+  const crew = [
+    { id: "idle-old", status: "idle", last_activity_at: "2026-01-01T01:00:00Z" },
+    { id: "idle-new", status: "idle", last_activity_at: "2026-01-01T02:00:00Z" },
+    { id: "work", status: "working", last_activity_at: "2026-01-01T01:00:00Z" },
+    { id: "wait", status: "waiting", last_activity_at: "2026-01-01T01:00:00Z" },
+    { id: "arch", status: "idle", archived_at: "2026-01-01T03:00:00Z", last_activity_at: "2026-01-01T01:00:00Z" },
+  ];
+  const g = groupCaptainCrew(crew);
+  assert.deepEqual(g.needsYou.map((x) => x.id), ["wait"]);
+  assert.deepEqual(g.working.map((x) => x.id), ["work"]);
+  assert.deepEqual(g.idle.map((x) => x.id), ["idle-new", "idle-old"]);
+  assert.deepEqual(g.archived.map((x) => x.id), ["arch"]);
+});
+
+test("filterCaptainMessages filters internal noise and keeps fallback assistant turns", () => {
+  const msgs = [
+    { id: "u1", role: "user", content: "Hola" },
+    { id: "nudge", role: "user", code: "captain.unanswered_nudge", content: "nudge" },
+    { id: "sub", role: "user", sender_thread_id: "child-1", content: "[Subagente]" },
+    { id: "r1", run_id: "run-1", role: "reasoning", content: "pensando" },
+    { id: "t1", run_id: "run-1", role: "tool", tool: { name: "read_file" } },
+    { id: "a-internal", run_id: "run-1", role: "assistant", content: "borrador interno" },
+    { id: "a-cap", run_id: "run-1", role: "assistant", code: "captain.message", content: "Respuesta limpia" },
+    { id: "q1", run_id: "run-1", role: "tool", tool: { name: "ask_user" } },
+    { id: "sys-ok", role: "system", code: "captain.promoted", content: "Ascendido" },
+    { id: "sys-fail", role: "system", status: "failed", content: "Error real" },
+    { id: "sys-noise", role: "system", code: "other", content: "ruido" },
+    // Fallback turn without captain.message
+    { id: "a-fallback", run_id: "run-2", role: "assistant", content: "Replay normal" },
+  ];
+
+  assert.equal(filterCaptainMessages(msgs, true).length, msgs.length);
+
+  const clean = filterCaptainMessages(msgs, false);
+  assert.deepEqual(
+    clean.map((m) => m.id),
+    ["u1", "a-cap", "q1", "sys-ok", "sys-fail", "a-fallback"],
+  );
+});

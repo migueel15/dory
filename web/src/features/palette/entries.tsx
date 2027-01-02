@@ -1,6 +1,7 @@
 // What the command palette finds: one group per kind of thing, built from the
 // lists Dory already keeps, so typing never waits for the server.
-import { Brain, ChatCircle, CheckCircle, FlowArrow, GitMerge, GitPullRequest, HardDrives, Kanban, Lightning, Plugs, RadioButton, XCircle, type IconProps } from "@phosphor-icons/react";
+import { Brain, ChatCircle, CheckCircle, Compass, FlowArrow, GitMerge, GitPullRequest, HardDrives, Kanban, Lightning, Plugs, RadioButton, XCircle, type IconProps } from "@phosphor-icons/react";
+import { isCaptain } from "../thread/captain";
 import type { NavigateOptions } from "@tanstack/react-router";
 import { useMemo, type ComponentType, type ReactNode } from "react";
 import { COLUMN_LABELS, repoName, type BoardCard, type Thread } from "../../api/client";
@@ -121,15 +122,20 @@ export function useEntries(go: Go, actions: Group[]) {
   const threads = useMemo<Entry[]>(() => {
     const reposOf = new Map<string, string>();
     for (const r of repos.data ?? none) if (r.project_id && !r.archived_at) reposOf.set(r.project_id, `${reposOf.get(r.project_id) ?? ""} ${repoName(r.remote_url)}`);
-    // Subagents are reached from their thread.
-    const roots = new Map([...(live.data ?? none), ...(archived.data ?? none)].filter((t) => !t.parent_id).map((t) => [t.id, t]));
-    return [...roots.values()]
+    // Subagents are reached from their thread; crew threads stay searchable with their captain hint.
+    const all = new Map([...(live.data ?? none), ...(archived.data ?? none)].map((t) => [t.id, t]));
+    return [...all.values()]
+      .filter((t) => !t.parent_id)
       .sort((a, b) => Number(!!a.archived_at) - Number(!!b.archived_at) || active(b).localeCompare(active(a)))
       .map((t) => {
         const project = projectOf.get(t.project_id ?? "");
+        const captain = t.captain_id ? all.get(t.captain_id) : undefined;
+        const capLabel = isCaptain(t) ? "capitán" : captain ? `tripulación ${captain.title}` : "";
         return {
-          id: `thread:${t.id}`, title: t.title, keywords: `${t.branch ?? ""} ${project?.name ?? ""} ${reposOf.get(t.project_id ?? "") ?? ""}`,
-          icon: project ? () => <ProjectIcon project={project} className="size-5" /> : glyph(ChatCircle), hint: project?.name, ...threadMeta(t),
+          id: `thread:${t.id}`, title: t.title, keywords: `${t.branch ?? ""} ${project?.name ?? ""} ${reposOf.get(t.project_id ?? "") ?? ""} ${capLabel}`,
+          icon: isCaptain(t) ? glyph(Compass, "text-accent-mark") : project ? () => <ProjectIcon project={project} className="size-5" /> : glyph(ChatCircle),
+          hint: captain ? captain.title || "Capitán" : project?.name,
+          ...threadMeta(t),
           run: () => go({ to: "/threads/$threadId", params: { threadId: t.id } }),
         };
       });

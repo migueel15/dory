@@ -29,6 +29,8 @@ export const useThreadList = (filter: string, o?: Opts<ThreadList>) =>
   });
 export const useThreadChildren = (id: string, o?: Opts<ThreadList>) =>
   useQuery({ queryKey: qk.threadChildren(id), queryFn: () => api.threads({ parent_id: id }, true), ...o });
+export const useThreadCaptain = (id: string, o?: Opts<Of<typeof api.captainOverview>>) =>
+  useQuery({ queryKey: qk.threadCaptain(id), queryFn: () => api.captainOverview(id), ...o });
 export const useThreadRelated = (id: string, o?: Opts<ThreadList>) =>
   useQuery({ queryKey: qk.threadRelated(id), queryFn: () => api.threads({ origin_id: id }), ...o });
 export const useThreadSides = (id: string, o?: Opts<ThreadList>) =>

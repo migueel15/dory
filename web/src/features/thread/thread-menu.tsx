@@ -1,4 +1,5 @@
-import { Archive, ArrowBendUpLeft, Folder, PushPin, PushPinSlash, TextT, Trash } from "@phosphor-icons/react";
+import { Archive, ArrowBendUpLeft, Compass, Folder, PushPin, PushPinSlash, TextT, Trash } from "@phosphor-icons/react";
+import { canAssignToCaptain, canBeCaptain, isCaptain } from "./captain";
 import { Icon } from "../../components/icon";
 import { useContext } from "react";
 import { GroupMenu } from "./named-groups";
@@ -11,7 +12,7 @@ import {
 } from "../../api/client";
 import { qk } from "../../api/queries/keys";
 import { useProjects } from "../../api/queries/hooks";
-import { useThreadAction } from "../../api/queries/threads";
+import { useThreadAction, useThreadList } from "../../api/queries/threads";
 import { askConfirm, askConfirmWithOption } from "../../components/confirm";
 import { ContextMenu, type ContextAction } from "../../components/context-menu";
 import { ProjectIcon } from "../../components/project-icon";
@@ -127,6 +128,7 @@ export function useThreadMenu(
   const flow = useArchiveFlow(t);
   const qc = useQueryClient();
   const projects = useProjects();
+  const allThreads = useThreadList("active", { staleTime: 60_000, retry: false }).data;
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const [at, setAt] = useState<{ x: number; y: number } | null>(null);
@@ -135,6 +137,8 @@ export function useThreadMenu(
       if (!t) return;
       qc.invalidateQueries({ queryKey: qk.thread(t.id) });
       qc.invalidateQueries({ queryKey: qk.threads() });
+      qc.invalidateQueries({ queryKey: qk.threadCaptain(t.id) });
+      if (t.captain_id) qc.invalidateQueries({ queryKey: qk.threadCaptain(t.captain_id) });
     },
   });
   const open = (e: MouseEvent) => { if (!t) return; e.preventDefault(); setAt({ x: e.clientX, y: e.clientY }); };
@@ -233,6 +237,47 @@ export function useThreadMenu(
               })),
         }
     : null;
+  const captains = (allThreads ?? []).filter((x) => !x.archived_at && isCaptain(x) && x.id !== t?.captain_id);
+  const captainActions: ContextAction[] = t && !t.archived_at ? [
+    ...(isCaptain(t) ? [{
+      label: "Quitar rol de capitán",
+      icon: <Icon icon={Compass} className="size-4" />,
+      disabled: offline,
+      title: offlineReason,
+      run: () => {
+        void askConfirm("¿Quitar el rol de capitán? Sus hilos volverán a la barra lateral.", "Quitar rol", false)
+          .then((ok) => { if (ok) act.mutate({ action: "set_captain", captain: false }); });
+      },
+    }] : []),
+    ...(canBeCaptain(t) ? [{
+      label: "Convertir en capitán",
+      icon: <Icon icon={Compass} className="size-4" />,
+      disabled: offline,
+      title: offlineReason,
+      run: () => act.mutate({ action: "set_captain", captain: true }),
+    }] : []),
+    ...(t.captain_id ? [{
+      label: "Sacar del capitán",
+      icon: <Icon icon={Compass} className="size-4" />,
+      disabled: offline,
+      title: offlineReason,
+      run: () => act.mutate({ action: "assign_captain", captain_id: "" }),
+    }] : []),
+    ...(canAssignToCaptain(t) && captains.length > 0 ? [{
+      label: "Mover a capitán",
+      icon: <Icon icon={Compass} className="size-4" />,
+      disabled: offline,
+      title: offlineReason,
+      children: captains.map((c) => ({
+        label: c.title || "Capitán",
+        icon: <Icon icon={Compass} className="size-4" />,
+        run: () => {
+          act.mutate({ action: "assign_captain", captain_id: c.id });
+          qc.invalidateQueries({ queryKey: qk.threadCaptain(c.id) });
+        },
+      })),
+    }] : []),
+  ] : [];
   const menu = at && t ? (
     <ContextMenu x={at.x} y={at.y} label="Acciones del hilo" onClose={() => setAt(null)} actions={withExtra(o.extra,
       t.archived_at
@@ -244,6 +289,7 @@ export function useThreadMenu(
             ...(o.onRename ? [{ label: "Renombrar", icon: <Icon icon={TextT} className="size-4" />, run: rename }] : []),
             { label: t.pinned_at ? "Desfijar" : "Fijar", icon: t.pinned_at ? <Icon icon={PushPinSlash} /> : <Icon icon={PushPin} />, run: () => act.mutate({ action: t.pinned_at ? "unpin" : "pin" }) },
             { label: "Archivar", icon: <Icon icon={Archive} className="size-4" />, run: archive, disabled: offline, title: offlineReason },
+            ...captainActions,
             ...groupMenu(t.id),
             ...(projectAction ? [projectAction] : []),
             { label: "Eliminar", icon: <Icon icon={Trash} className="size-4" />, run: () => void remove(), danger: true, separated: true, disabled: offline, title: offlineReason },
