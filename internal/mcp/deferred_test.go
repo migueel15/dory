@@ -46,6 +46,27 @@ func TestDeferredExposureListsCoreAndMeta(t *testing.T) {
 	}
 }
 
+func TestGetThreadPagingSchema(t *testing.T) {
+	cat := buildCatalog(&Deps{}, false, true)
+	for _, mode := range []toolindex.Mode{toolindex.ModeChat, toolindex.ModeCode, toolindex.ModeCaptain} {
+		for _, server := range []*sdk.Server{cat.fullServer(mode), cat.deferredServer(mode)} {
+			tool := toolsOf(t, server)["get_thread"]
+			if tool == nil || !strings.Contains(tool.Description, "next_offset") {
+				t.Fatalf("%s: get_thread lacks paging instructions", mode)
+			}
+			raw, err := json.Marshal(tool.InputSchema)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, name := range []string{"thread_id", "messages", "message_id", "offset", "before_id"} {
+				if !strings.Contains(string(raw), `"`+name+`"`) {
+					t.Errorf("%s: get_thread lacks %s: %s", mode, name, raw)
+				}
+			}
+		}
+	}
+}
+
 func TestCoreAndExtraDisjointAndAlwaysLoadMeta(t *testing.T) {
 	cat := buildCatalog(&Deps{}, false, true)
 	for _, mode := range []toolindex.Mode{toolindex.ModeCode, toolindex.ModeChat} {

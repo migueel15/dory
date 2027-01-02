@@ -83,4 +83,5 @@
 | [ADR-078](adr-078-confirmacion-de-ci.md) | Confirmación de la CI por commit e intento | proposed |
 | [ADR-079](adr-079-destinos-de-automatizaciones.md) | Destinos persistentes de las automatizaciones | accepted |
 | [ADR-080](adr-080-permisos-de-automatizaciones.md) | Permisos de los agentes en Automatizaciones | proposed |
-| [ADR-081](adr-081-capitanes.md) | Capitanes (hilos orquestadores de tripulación) | proposed |
+| [ADR-081](adr-081-lectura-de-mensajes-por-mcp.md) | Lectura de mensajes por MCP | accepted |
+| [ADR-082](adr-082-capitanes.md) | Capitanes (hilos orquestadores de tripulación) | proposed |
