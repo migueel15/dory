@@ -1,13 +1,13 @@
 import { CheckCircle, WarningCircle } from "@phosphor-icons/react";
 import { useQueryClient } from "@tanstack/react-query";
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import type { Thread } from "../../api/client";
 import { qk } from "../../api/queries/keys";
 import { needsAttention, useThreadCaptain } from "../../api/queries/threads";
 import { Icon } from "../../components/icon";
 import { ErrorText, focusRingInset, Notice } from "../../components/ui";
 import { ago } from "../board/card-layout";
-import { captainAttention, captainPullSource, groupCaptainCrew, sortCaptainPulls } from "./captain";
+import { captainAttention, captainPullSource, groupCaptainCrew, keepPullOrder, pullKey, sortCaptainPulls } from "./captain";
 import { DetailList, DetailSection } from "./detail-section";
 import { StatusDot } from "./thread";
 import { ThreadPull } from "./thread-pull";
@@ -35,10 +35,14 @@ export function CaptainInfo({ t, shown, onOpenThread }: { t: Thread; shown: bool
   const qc = useQueryClient();
   const overview = useThreadCaptain(t.id, { enabled: shown, refetchInterval: shown ? 5000 : false });
   const data = overview.data;
+  const pullList = useRef<HTMLDivElement>(null);
+  const pullOrder = useRef<string[]>([]);
   if (!data) return <div className="px-4 py-2">{overview.error ? <ErrorText error={overview.error} /> : <Notice>Cargando la tripulación…</Notice>}</div>;
 
   const groups = groupCaptainCrew(data.crew, needsAttention);
-  const pulls = sortCaptainPulls(data.pulls);
+  const sorted = sortCaptainPulls(data.pulls);
+  const pulls = pullList.current?.contains(document.activeElement) ? keepPullOrder(pullOrder.current, sorted) : sorted;
+  pullOrder.current = pulls.map(pullKey);
   const refresh = () => void qc.invalidateQueries({ queryKey: qk.threadCaptain(t.id) });
 
   const needing = (member: Thread) => {
@@ -66,12 +70,12 @@ export function CaptainInfo({ t, shown, onOpenThread }: { t: Thread; shown: bool
       {groups.idle.length > 0 && <DetailSection touch title="En espera" count={groups.idle.length}>
         <DetailList touch items={groups.idle} limit={5} renderRow={plain} />
       </DetailSection>}
-      {pulls.length > 0 && <DetailSection touch title="Pull requests" count={pulls.length} defaultOpen>
+      {pulls.length > 0 && <div ref={pullList}><DetailSection touch title="Pull requests" count={pulls.length} defaultOpen>
         <DetailList touch items={pulls} limit={3} renderRow={(pr, visible) => (
-          <ThreadPull key={`${pr.repository_id ?? pr.repo}#${pr.number}/${pr.state}`} pr={pr} history={false} visible={visible} onActed={refresh}
+          <ThreadPull key={pullKey(pr)} pr={pr} history={false} visible={visible} onActed={refresh}
             caption={captainPullSource(pr, data.crew, t.id)} />
         )} />
-      </DetailSection>}
+      </DetailSection></div>}
       {groups.finished.length > 0 && <DetailSection touch title="Terminados" count={groups.finished.length}>
         <DetailList touch items={groups.finished} limit={5} renderRow={finished} />
       </DetailSection>}

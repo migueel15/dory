@@ -6,6 +6,7 @@ import {
   canBeCaptain,
   captainAttention,
   captainPullSource,
+  keepPullOrder,
   sortCaptainPulls,
   captainCrewSummary,
   captainPillCount,
@@ -177,4 +178,9 @@ test("sortCaptainPulls reads the aggregate CI state without counts", () => {
   const sorted = sortCaptainPulls([pr(1, "PENDING"), pr(2, "SUCCESS"), pr(3, "FAILURE"), pr(4, "EXPECTED")]);
   assert.deepEqual(sorted.map((x) => x.number), [3, 2, 4, 1]);
   assert.equal(captainPullSource({ thread_ids: ["a"] }, [{ id: "a", title: "" }], "cap"), "Hilo sin título");
+});
+
+test("keepPullOrder leaves known pull requests in place and adds new ones last", () => {
+  const pr = (number) => ({ repo: "o/r", number, state: "open" });
+  assert.deepEqual(keepPullOrder(["o/r#2", "o/r#1"], [pr(3), pr(1), pr(2)]).map((x) => x.number), [2, 1, 3]);
 });

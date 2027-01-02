@@ -164,6 +164,15 @@ export function sortCaptainPulls(pulls: CardPull[]): CardPull[] {
   return [...pulls].sort((a, b) => pullRank(a) - pullRank(b) || (b.updated_at ?? "").localeCompare(a.updated_at ?? "") || b.number - a.number);
 }
 
+export const pullKey = (pr: CardPull) => `${pr.repository_id ?? pr.repo}#${pr.number}`;
+
+// keepPullOrder leaves the rows where they were, so the one in use does not move
+// when its state changes; pull requests new to the list go at the end.
+export function keepPullOrder(previous: string[], pulls: CardPull[]): CardPull[] {
+  const at = (pr: CardPull) => { const i = previous.indexOf(pullKey(pr)); return i < 0 ? previous.length : i; };
+  return [...pulls].sort((a, b) => at(a) - at(b));
+}
+
 // captainPullSource names the crew threads a pull request comes from.
 export function captainPullSource(pr: CardPull, crew: Thread[], captainId: string): string {
   return (pr.thread_ids ?? [])

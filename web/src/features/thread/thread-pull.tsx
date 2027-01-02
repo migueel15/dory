@@ -3,7 +3,7 @@ import { Icon } from "../../components/icon";
 import { Button, focusRing, focusRingInset } from "../../components/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useGithubAct, useGithubDetail } from "../../api/queries/github";
 import { qk } from "../../api/queries/keys";
 import type { CardPull } from "../../api/types.gen";
@@ -26,6 +26,18 @@ const actionIcon = `aria-disabled:opacity-50 min-w-11 !px-0 text-slate-500 sm:h-
 export function ThreadPull({ pr, history, visible = true, caption, onActed }: { pr: CardPull; history: boolean; visible?: boolean; caption?: string; onActed?: () => void }) {
   const qc = useQueryClient();
   const [armed, setArmed] = useState<Action>();
+  // A confirmation asked for one state says nothing about the next.
+  useEffect(() => setArmed(undefined), [pr.state]);
+  // An action changes which buttons the row has. When the focused one goes
+  // away, the focus stays in the row: on another action or on the link.
+  const row = useRef<HTMLDivElement>(null);
+  const focused = useRef<Element | null>(null);
+  useLayoutEffect(() => {
+    if (!focused.current || focused.current.isConnected || document.activeElement !== document.body) return;
+    const next = row.current?.querySelector<HTMLElement>("[data-pull-actions] button") ?? row.current?.querySelector<HTMLElement>("a");
+    focused.current = next ?? null;
+    next?.focus();
+  });
   useEffect(() => {
     if (!visible) { setArmed(undefined); return; }
     if (!armed) return;
@@ -95,7 +107,8 @@ export function ThreadPull({ pr, history, visible = true, caption, onActed }: { 
       {caption && <span className="block truncate text-xs text-slate-500 dark:text-muted">{caption}</span>}
     </span></>;
   const link = `flex items-start gap-2.5 rounded-md ${caption ? "max-sm:min-h-11" : ""}`;
-  return <div className="rounded-lg px-1.5 py-1.5 hover:bg-slate-100 dark:hover:bg-raised">
+  return <div ref={row} onFocus={(e) => { focused.current = e.target; }} onBlur={(e) => { if (e.target.isConnected) focused.current = null; }}
+    className="rounded-lg px-1.5 py-1.5 hover:bg-slate-100 dark:hover:bg-raised">
     {route ? <Link to="/github/$owner/$repo/$kind/$number" params={route} title={caption ? `${title} · ${caption}` : title}
       className={`${link} hover:underline ${focusRingInset}`}>{heading}</Link> : <div className={link}>{heading}</div>}
     <div className="ml-[1.625rem] flex min-h-6 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 dark:text-muted">
@@ -103,7 +116,7 @@ export function ThreadPull({ pr, history, visible = true, caption, onActed }: { 
       {warning && <span title={warning}><Icon icon={Warning} aria-label={warning} className="size-3.5 text-warning-text" /></span>}
       <CIIndicator pull={snapshot} showCount />
       {history && <span>Historial</span>}
-      <div className="ml-auto flex items-center gap-1">
+      <div data-pull-actions className="ml-auto flex items-center gap-1">
         {secondary.map(type => {
           const { Icon: ActionIcon, label } = actions[type];
           const isArmed = armed === type;
